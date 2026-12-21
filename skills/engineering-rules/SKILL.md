@@ -41,7 +41,7 @@ enforcement is a wish; prefer moving rules downward into scripts.
 
 ## Interface
 19. **Every screen is critiqued before it is done**: space, placement of actions, presentation,
-    convenience, a named reference product, and no AI slop. Layout rules U-1..U-5 measure what
+    convenience, a named reference product, and no AI slop. Layout rules U-1..U-6 measure what
     can be measured; the written answers cover the rest. *(design-review)*
 
 ## Learning

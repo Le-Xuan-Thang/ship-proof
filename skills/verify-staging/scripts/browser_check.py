@@ -4,7 +4,7 @@ Config comes from $SHIP_PROOF_BROWSER (JSON: base, pages, optional cookie
 {"name": ..., "env": VAR}); the cookie value is read from that env var so it
 never appears in argv. Prints one JSON line: {"ok": bool, "detail": str}.
 Fails on: non-200 status, console errors, uncaught exceptions.
-Also measures layout rules U-1..U-5 (layout_rules.js) on every page and
+Also measures layout rules U-1..U-5 (layout_rules.js) and U-6 (overlays) on every page and
 viewport; optional "layout" settings: primary (CSS selector of primary
 buttons), max_primary, title_max (fraction of the phone screen), min_tap (px),
 controls (selector of tappable controls), overlays (selector of <details>

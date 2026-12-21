@@ -1,6 +1,6 @@
 ---
 name: design-review
-description: Critique and fix the design of every screen you build or change - space, placement of actions, presentation, convenience, a named reference, and AI slop - with measured layout rules U-1..U-5 from real Chrome. Use whenever a UI page, form, table, dashboard or settings screen is added or changed, before calling it done, and when someone says the UI looks cluttered, inconsistent or generic.
+description: Critique and fix the design of every screen you build or change - space, placement of actions, presentation, convenience, a named reference, and AI slop - with measured layout rules U-1..U-6 from real Chrome. Use whenever a UI page, form, table, dashboard or settings screen is added or changed, before calling it done, and when someone says the UI looks cluttered, inconsistent or generic.
 ---
 
 # design-review
@@ -86,7 +86,7 @@ Put the critique (the eight answers and the reference) in the commit message
 body or in `.ship-proof/design/<page>.md` when it is long, so the next change
 starts from it.
 
-Done when: U-1..U-5 pass on the commit, every region of every changed page is
+Done when: U-1..U-6 pass on the commit, every region of every changed page is
 named with its pattern and checked against that pattern's behaviour contract,
 and every changed page has written answers with a named reference and no slop
 hits left.
