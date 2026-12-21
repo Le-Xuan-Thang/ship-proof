@@ -39,6 +39,11 @@ enforcement is a wish; prefer moving rules downward into scripts.
 12. **Never commit secrets**; read them from files or env at runtime. *(gate.py K-4)*
 13. **What is tested is what ships**: same commit, same artifact. *(verify-staging G-1)*
 
+## Interface
+19. **Every screen is critiqued before it is done**: space, placement of actions, presentation,
+    convenience, a named reference product, and no AI slop. Layout rules U-1..U-5 measure what
+    can be measured; the written answers cover the rest. *(design-review)*
+
 ## Learning
 14. **Every escaped bug becomes a check** with a code, in the same session.
 15. **Measure every session** and act on the flags. *(scorecard)*

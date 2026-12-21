@@ -37,10 +37,11 @@ them. Scripts are standard-library Python; state lives in the project's
 flowchart TB
     subgraph plugin["ship-proof plugin"]
         loop["<b>ship-loop</b><br/>orchestrates the session<br/><i>SKILL.md</i>"]
-        rules["<b>engineering-rules</b><br/>18 rules, each tied to a check<br/><i>SKILL.md</i>"]
+        rules["<b>engineering-rules</b><br/>19 rules, each tied to a check<br/><i>SKILL.md</i>"]
         slice["<b>slice</b><br/>tasks with computed completion<br/><i>tasks.py</i>"]
         gate["<b>gate</b><br/>fast local gate<br/><i>gate.py</i>"]
         vs["<b>verify-staging</b><br/>exact HEAD vs real deps<br/><i>verify_staging.py</i>"]
+        design["<b>design-review</b><br/>critique + layout rules U-1..U-5<br/><i>layout_rules.js</i>"]
         deploy["<b>deploy-service</b><br/>backup, deploy, smoke, rollback<br/><i>planned</i>"]
         score["<b>scorecard</b><br/>quantify + flag + evolve<br/><i>scorecard.py</i>"]
         dlog["<b>decision-log</b><br/>append-only trail, audited<br/><i>decisions.py</i>"]
@@ -55,7 +56,8 @@ flowchart TB
         dec[("decisions.tsv")]
     end
 
-    loop --> slice & gate & vs & deploy & score & dlog
+    loop --> slice & gate & vs & design & deploy & score & dlog
+    design -. "U-1..U-5 run inside --browser" .-> vs
     loop -. "follows" .-> rules
     slice <--> plan
     gate --> gates
@@ -141,6 +143,7 @@ sequenceDiagram
 | slice | work needs more than one commit; "what's left?" | goal | `tasks.toml`, computed progress | `tasks.py` |
 | gate | before commit / push / review | commit range | pass/fail in seconds | `gate.py` |
 | verify-staging | before any deploy talk | repo + profile | PASS/FAIL report | `verify_staging.py` |
+| design-review | a screen is added or changed; "it looks cluttered" | screenshots | written critique, fixes | `layout_rules.js` (U-1..U-5) |
 | deploy-service | a SHA has a staging PASS | SHA | deployed or rolled back | planned |
 | scorecard | end of every session | traces | metrics row, flags | `scorecard.py` |
 | decision-log | long or unattended runs, pivots | decisions | audited trail | `decisions.py` |

@@ -16,6 +16,16 @@ rows carry the same code, so each claim can be traced to its evidence.
 | G-7 | Writes `runs/<time>-staging-<name>-<sha>.{json,md}`; secrets handed out by `setup` never appear in output or reports; exit code reflects the result. | `test_secret_from_setup_is_redacted`, `test_failing_check_fails_run` |
 | G-8 | A malformed profile (unknown key, missing field, bad port) is refused before anything runs. | `test_unknown_keys_are_rejected`, `test_profile_validation` |
 
+## design-review (layout rules, `--browser`)
+
+| Code | Rule | Evidence |
+|---|---|---|
+| U-1 | No page is wider than the window, desktop or phone. | report row |
+| U-2 | On desktop no scroll container clips its content. | report row |
+| U-3 | On a phone the page title starts in the top third of the screen. | report row |
+| U-4 | At most `max_primary` primary buttons in the first screen. | report row |
+| U-5 | On a phone every control is at least `min_tap` px tall. | report row |
+
 ## deploy-service (planned)
 
 | Code | Guarantee |
