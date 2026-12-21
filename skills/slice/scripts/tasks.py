@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -94,14 +95,22 @@ def sha(repo: Path) -> str:
     return r.stdout.strip() or "-"
 
 
-def run_check(repo: Path, task: dict) -> tuple[bool, str]:
+# Output that means the check never reached the behaviour it is meant to test.
+BROKEN = re.compile(r"has no attribute '?test|Ran 0 tests|no tests ran|collected 0 items|"
+                    r"ModuleNotFoundError|ImportError|SyntaxError|can't open file|"
+                    r"No such file or directory|command not found|not found: |syntax error|"
+                    r"unexpected EOF|unterminated", re.I)
+
+
+def run_check(repo: Path, task: dict, full: bool = False) -> tuple[bool, str]:
     try:
         r = subprocess.run(task["done_when"], shell=True, cwd=repo, text=True,
                            capture_output=True, timeout=float(task.get("timeout", 300)))
     except subprocess.TimeoutExpired:
         return False, "timed out"
-    lines = [ln.strip() for ln in (r.stdout + r.stderr).splitlines() if ln.strip()]
-    return r.returncode == 0, (lines[-1] if lines else "")[:200]
+    out = r.stdout + r.stderr
+    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    return r.returncode == 0, out if full else (lines[-1] if lines else "")[:200]
 
 
 def log(repo: Path, entries: list[dict]) -> None:
@@ -164,10 +173,17 @@ def main(argv: list[str] | None = None) -> int:
         if not task:
             print(f"no task {a.id}")
             return 2
-        ok, detail = run_check(repo, task)
+        ok, out = run_check(repo, task, full=True)
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        detail = (lines[-1] if lines else "")[:200]
         if ok:
             print(f"{a.id}: check already passes, so it proves nothing yet. "
                   f"Make done_when fail until the work is done. ({detail})")
+            return 1
+        if bad := BROKEN.search(out):
+            line = next((ln for ln in lines if bad.group(0) in ln), detail)[:200]
+            print(f"{a.id}: the check is broken, not red: {line}\n"
+                  "Fix done_when so it runs the test and fails on the missing behaviour.")
             return 1
         log(repo, [{"task": a.id, "state": "red", "detail": detail}])
         print(f"{a.id}: red recorded ({detail})")

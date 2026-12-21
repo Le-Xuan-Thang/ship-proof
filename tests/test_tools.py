@@ -101,6 +101,22 @@ class Slice(unittest.TestCase):
         self.assertNotIn("T1 flag file exists  (unproven", out)
         self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 1)  # already green
 
+    def test_red_must_fail_for_the_right_reason(self):  # T-3
+        """A check that cannot find its test is broken, not red."""
+        fakes = ["echo \"AttributeError: type object 'X' has no attribute 'test_y'\"; exit 1",
+                 "echo 'Ran 0 tests in 0.000s'; exit 1",
+                 "echo 'no tests ran in 0.01s'; exit 5",
+                 "echo \"ModuleNotFoundError: No module named 'app'\"; exit 1",
+                 "echo \"python3: can't open file x.py: [Errno 2] No such file\"; exit 2",
+                 "echo 'unterminated; exit 1",
+                 "nosuchcommand-xyz"]
+        for cmd in fakes:
+            plan = PLAN.replace('done_when = "test -f flag1"', f"done_when = {json.dumps(cmd)}")
+            self.assertNotEqual(plan, PLAN)
+            self.r.write({".ship-proof/tasks.toml": plan})
+            self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 1, cmd)
+        self.assertFalse((self.r.path / ".ship-proof/tasks-log.jsonl").exists())
+
     def test_green_without_red_is_unproven(self):  # T-3
         (self.r.path / "flag1").write_text("")
         _, out = quiet(tasks.main, ["status", self.p])
