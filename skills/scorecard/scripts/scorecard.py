@@ -17,11 +17,15 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import fnmatch
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "gate" / "scripts"))
+import gate  # noqa: E402  generated files count as they do in the gate
 
 FIELDS = ["ts", "session", "since", "head", "commits", "lines_changed", "max_commit_lines",
           "fix_commits", "rework_ratio", "test_lines_added", "test_share", "gate_runs",
@@ -98,7 +102,8 @@ def measure(repo: Path, since: dt.datetime, ref: str | None, asks: int) -> dict:
         n = 0
         for st in git(repo, "show", "--format=", "--numstat", sha).splitlines():
             parts = st.split("\t")
-            if len(parts) == 3 and parts[0].isdigit():
+            if len(parts) == 3 and parts[0].isdigit() and not any(
+                    fnmatch.fnmatch(parts[2], pat) for pat in gate.DEFAULT_SKIP):
                 n += int(parts[0]) + int(parts[1])
                 all_lines += int(parts[0])
                 if TEST_PATH.search(parts[2]):

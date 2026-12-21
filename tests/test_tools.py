@@ -237,6 +237,14 @@ class Score(unittest.TestCase):
             + json.dumps({"ts": now, "task": "T1", "state": "done", "proven": True}) + "\n"
             + json.dumps({"ts": now, "task": "T2", "state": "done", "proven": False}) + "\n")
 
+    def test_generated_reports_do_not_count_as_code(self):  # S-1
+        self.r.commit("chore: runs", {".ship-proof/runs/big.json": "{}\n" * 900,
+                                      ".ship-proof/gates.jsonl": "{}\n" * 50})
+        row = scorecard.measure(self.r.path, scorecard.parse_time("2000-01-01T00:00:00Z"),
+                                self.base, asks=0)
+        self.assertLess(row["max_commit_lines"], 10)
+        self.assertEqual(row["test_share"], 0.5)  # 2 test lines of 4 added
+
     def test_scorecard_numbers(self):  # S-1
         row = scorecard.measure(self.r.path, scorecard.parse_time("2000-01-01T00:00:00Z"),
                                 self.base, asks=1)
