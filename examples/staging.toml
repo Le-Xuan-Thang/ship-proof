@@ -1,0 +1,56 @@
+# Example: an API service and a web dashboard sharing one SQLite database,
+# calling a model server that already runs on this machine.
+# Copy to <your repo>/.ship-proof/staging.toml and adapt.
+name = "dashboard"
+python = "~/.venvs/dashboard/bin/python"
+
+unit = [
+  "{python} -m pytest -q tests/unit",
+]
+
+# Migrates the copy and creates a throwaway user, API key and session.
+# Prints {"env": {"STAGING_KEY": ..., "STAGING_SESSION": ...}}.
+setup = "{python} scripts/staging/setup.py {db.main}"
+
+[[database]]
+name = "main"
+live = "/srv/dashboard/data/app.db"
+
+[[service]]
+name = "api"
+cwd = "api"
+cmd = "{python} -m uvicorn app:app --host 127.0.0.1 --port {port.api}"
+port = 8392
+health = "http://127.0.0.1:{port.api}/healthz"
+env = { DATABASE = "{db.main}", MODEL_URL = "http://127.0.0.1:8081" }
+
+[[service]]
+name = "web"
+cwd = "web"
+cmd = "{python} server.py"
+port = 8393
+health = "http://127.0.0.1:{port.web}/healthz"
+env = { DATABASE = "{db.main}", API_URL = "http://127.0.0.1:{port.api}", SECRET_FILE = "{scratch}/secret" }
+
+# Real requests through the real model; checks what got logged and billed.
+[[check]]
+name = "requests, logs, usage"
+cmd = "{python} scripts/staging/checks.py api"
+
+# Any existing script works: no JSON lines means pass/fail by exit code.
+[[check]]
+code = "E2E"
+name = "end-to-end suite"
+cmd = "{python} -m pytest -q tests/e2e --base-url http://127.0.0.1:{port.api}"
+
+[[check]]
+code = "LOAD"
+name = "soak test"
+tag = "full"
+timeout = 3600
+cmd = "{python} scripts/staging/soak.py"
+
+[browser]
+base = "http://127.0.0.1:{port.web}"
+pages = ["/", "/keys", "/usage", "/logs", "/settings"]
+cookie = { name = "session", env = "STAGING_SESSION" }
