@@ -1,0 +1,58 @@
+---
+name: engineering-rules
+description: The working rules every ship-proof session follows - evidence over claims, test-first, minimal comments, small commits, local gates instead of heavy CI, lessons encoded as checks, the human as final gate. Read before writing or reviewing code, before reporting "done", and whenever unsure how much to ask the human.
+---
+
+# engineering-rules
+
+Each rule says what to do, why, and which script enforces it. A rule without
+enforcement is a wish; prefer moving rules downward into scripts.
+
+## Evidence
+1. **Nothing works until it has run.** Unit tests and mocks are necessary, not
+   sufficient: run the change against the real dependencies before saying done.
+   *(verify-staging)*
+2. **Done is computed, not claimed.** A task is done when its check passes on
+   the current tree. *(tasks.py status)*
+3. **See it fail first.** Write or tighten the check, watch it fail, then make it
+   pass. A test never seen failing may test nothing. *(tasks.py red)*
+4. **First run the tests.** Start every session by running the existing suite,
+   so later failures are yours and not inherited.
+5. **Report what was not checked**, plainly, every time.
+
+## Code
+6. **Comments explain why, never what.** No comments that restate the code,
+   narrate the work ("Now we…", "Added this…"), or number steps. Good comments
+   record a constraint, a measurement, or a reason the code cannot show.
+   *(gate.py K-2)*
+7. **Fix the root cause**, not the symptom; when you cannot, say so and record it.
+8. **Make the shortcut the correct path.** If agents keep getting something
+   wrong, change the structure (types, layout, a check) so the wrong thing is
+   hard to write.
+9. **Subtract before you add.** Delete dead code and unused options in the same change.
+
+## Flow
+10. **One task, one commit, ≤ ~400 changed lines.** Small commits review fast,
+    bisect cleanly and roll back alone. *(gate.py K-3)*
+11. **Fast local gates, not heavy CI.** The gate runs in seconds before every
+    push; CI, if any, repeats it and adds nothing slow by default. *(gate.py --install-hook)*
+12. **Never commit secrets**; read them from files or env at runtime. *(gate.py K-4)*
+13. **What is tested is what ships**: same commit, same artifact. *(verify-staging G-1)*
+
+## Learning
+14. **Every escaped bug becomes a check** with a code, in the same session.
+15. **Measure every session** and act on the flags. *(scorecard)*
+16. **Keep a decision trail** for forks a reviewer would question, with
+    evidence that resolves. *(decisions.py audit)*
+
+## The human
+17. **The human is the final gate, not the test runner.** Do not ask them to
+    check what a script can check.
+18. **Ask only for genuinely hard calls**: irreversible or outward-facing actions
+    with real risk, conflicting goals, or choices that change the product. Give
+    options, a recommendation, and the evidence. Proceed on everything else and
+    report it.
+
+Sources: Simon Willison (agentic manual testing, red/green TDD, first run the
+tests), Mitchell Hashimoto (harness engineering), Lauren Tan / pstack (make the
+shortcut the correct path, show your work), shift-left testing.
