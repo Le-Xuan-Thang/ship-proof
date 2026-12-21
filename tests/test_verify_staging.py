@@ -96,10 +96,11 @@ class FakeProject:
         """) + extra)
         self.git("init", "-q")
         self.git("add", "-A")
-        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
+        self.git("commit", "-qm", "x")
 
     def git(self, *a):
-        subprocess.run(["git", *a], cwd=self.repo, check=True, capture_output=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                       cwd=self.repo, check=True, capture_output=True)
 
     def run(self, *extra) -> int:
         os.environ["SHIP_PROOF_SCRATCH"] = str(self.scratch)
