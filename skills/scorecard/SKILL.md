@@ -25,7 +25,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/scorecard/scripts/scorecard.py" REPO \
 | max_commit_lines | biggest commit | ≤ 400 |
 | test_share | test lines added / all lines added | ≥ 0.2 |
 | gate_pass_rate | passing gate runs / all runs | ≥ 0.7 |
-| noise_comments | noise comments in the last gate run | 0 |
+| noise_comments | comments flagged by K-2 in the last gate run | 0 |
 | tasks_done / tasks_total, tasks_unproven | computed completion; green without red | unproven = 0 |
 | deploys, rollbacks | deploy records in the range | rollbacks rare |
 | human_asks | interruptions of the human | trend down, never at the cost of a hard call |

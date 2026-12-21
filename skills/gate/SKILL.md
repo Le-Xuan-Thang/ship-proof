@@ -1,6 +1,6 @@
 ---
 name: gate
-description: Fast local quality gate run before every commit or push - unit suites, no noise comments, small commits, no secrets or conflict markers. Replaces slow CI loops. Use before committing, before pushing, before asking for review, and to install it as a pre-push hook.
+description: Fast local quality gate run before every commit or push - unit suites, no comments in code, small commits, no secrets or conflict markers. Replaces slow CI loops. Use before committing, before pushing, before asking for review, and to install it as a pre-push hook.
 ---
 
 # gate
@@ -17,7 +17,7 @@ python3 $G REPO --install-hook  # run on every git push
 | Code | Fails on |
 |---|---|
 | K-1 | any `unit` command in `.ship-proof/staging.toml` failing |
-| K-2 | added comments that restate the next line, narrate the work, or number steps |
+| K-2 | any added comment, including a Python comment after code (tool directives excepted); with `comments = "why"`, only comments that restate the next line, narrate the work, or number steps |
 | K-3 | a commit over `max_commit_lines` changed lines (generated reports excluded) |
 | K-4 | secret-like values or merge conflict markers |
 
@@ -25,13 +25,15 @@ Settings (optional) in `.ship-proof/staging.toml`:
 ```toml
 [gate]
 max_commit_lines = 400
+comments = "none"          # or "why"
 allow_comments = ["SPDX-License-Identifier"]
 skip = ["vendor/**"]
 ```
 
 ## When K-2 fires
-Delete the comment. If it held information the code cannot show (a constraint,
-a measurement, a reason), rewrite it to say exactly that. Do not add the line to
+Delete the comment. If it held something the code cannot show, move it: a
+better name or a smaller function for the what, a test for the behaviour, the
+commit message or `decision-log` for the why. Do not add the line to
 `allow_comments` to get past the gate.
 
 ## When K-3 fires on unpushed work

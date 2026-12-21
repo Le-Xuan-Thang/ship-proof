@@ -151,14 +151,34 @@ class Gate(unittest.TestCase):
 
     def test_clean_change_passes(self):
         self.branch()
-        self.r.commit("feat: add", {"app.py": "# Retry once: the upstream drops the first\n"
-                                              "# connection after an idle period.\nx = 1\n"})
+        self.r.commit("feat: add", {"app.py": "#!/usr/bin/env python3\nx = 1\n"
+                                              "import os  # noqa: F401\n"})
         rc, out = self.run_gate("--no-unit")
         self.assertEqual(rc, 0, out)
 
-    def test_noise_comments(self):  # K-2
+    def test_no_comments_by_default(self):
         self.branch()
-        self.r.commit("feat: add", {"app.py": "# Import os\nimport os\n"
+        self.r.commit("feat: add", {
+            "app.py": "#!/usr/bin/env python3\n# the upstream needs this\nx = 1\n"
+                      "y = 2  # trailing note\n"
+                      "s = '# not a comment'\n"
+                      "u = \"\"\"Usage:\n    run  # help text in a docstring\n\"\"\"\n"
+                      "import os  # noqa: F401\n",
+            "site.css": "/* header */\na { color: red; }\n",
+            "app.js": "// eslint-disable-next-line no-console\nconsole.log(1);\n"})
+        rc, out = self.run_gate("--no-unit")
+        self.assertEqual(rc, 1)
+        flagged = [x for x in out.splitlines() if x.startswith("K-2")]
+        self.assertEqual(len(flagged), 3, out)
+        for text in ("the upstream needs this", "trailing note", "header"):
+            self.assertIn(text, out)
+
+    def test_noise_comments(self):  # K-2
+        self.r.commit("profile", {".ship-proof/staging.toml": 'name = "x"\n[gate]\ncomments = "why"\n'})
+        self.branch()
+        self.r.commit("feat: add", {"app.py": "# Retry once: the upstream drops the first\n"
+                                              "# connection after an idle period.\n"
+                                              "# Import os\nimport os\n"
                                               "# Now we loop over the items\nfor i in []: pass\n"
                                               "// Step 1: build the list\n"
                                               "# This function is used to add numbers\n"

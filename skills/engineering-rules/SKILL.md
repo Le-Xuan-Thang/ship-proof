@@ -1,6 +1,6 @@
 ---
 name: engineering-rules
-description: The working rules every ship-proof session follows - evidence over claims, test-first, minimal comments, small commits, local gates instead of heavy CI, lessons encoded as checks, the human as final gate. Read before writing or reviewing code, before reporting "done", and whenever unsure how much to ask the human.
+description: The working rules every ship-proof session follows - evidence over claims, test-first, no comments in code, small commits, local gates instead of heavy CI, lessons encoded as checks, the human as final gate. Read before writing or reviewing code, before reporting "done", and whenever unsure how much to ask the human.
 ---
 
 # engineering-rules
@@ -21,10 +21,14 @@ enforcement is a wish; prefer moving rules downward into scripts.
 5. **Report what was not checked**, plainly, every time.
 
 ## Code
-6. **Comments explain why, never what.** No comments that restate the code,
-   narrate the work ("Now we…", "Added this…"), or number steps. Good comments
-   record a constraint, a measurement, or a reason the code cannot show.
-   *(gate.py K-2)*
+6. **No comments in code.** Names, small functions, types and tests say what
+   the code does; the commit message and the decision log say why. Tool
+   directives (`noqa`, `type: ignore`, `eslint-disable`, `SPDX-License-Identifier`)
+   are not comments. Docstrings that are user-facing help (CLI usage, a public
+   API) stay. A project that wants explanatory comments sets
+   `[gate] comments = "why"`; then only comments that record a constraint, a
+   measurement or a reason pass, never ones that restate, narrate or number
+   steps. *(gate.py K-2)*
 7. **Fix the root cause**, not the symptom; when you cannot, say so and record it.
 8. **Make the shortcut the correct path.** If agents keep getting something
    wrong, change the structure (types, layout, a check) so the wrong thing is

@@ -55,7 +55,7 @@ rows carry the same code, so each claim can be traced to its evidence.
 | Code | Guarantee | Evidence |
 |---|---|---|
 | K-1 | Runs the profile's unit commands; any failure fails the gate. | `test_unit_failure_fails_gate` |
-| K-2 | Fails on noise comments added in the range: comments that restate the next line, narrate ("Now we…", "This function…"), or step-number the code. | `test_noise_comments` |
+| K-2 | Fails on any comment added in the range, including a Python comment after code; tool directives (`noqa`, `eslint-disable`, …) and a shebang pass; a `#` inside a string is not a comment. With `comments = "why"`, fails only on comments that restate the next line, narrate ("Now we…", "This function…"), or step-number the code. | `test_no_comments_by_default`, `test_noise_comments` |
 | K-3 | Fails when a commit in the range changes more lines than `max_commit_lines`. | `test_commit_size` |
 | K-4 | Fails on secrets or conflict markers in added lines. | `test_secrets_and_markers` |
 | K-5 | Appends the result to `.ship-proof/gates.jsonl`; `--install-hook` makes it the pre-push hook. | `test_gate_log_and_hook` |
@@ -66,7 +66,7 @@ rows carry the same code, so each claim can be traced to its evidence.
 |---|---|---|
 | S-1 | Computes the session's numbers from git, gate, staging and task logs; nothing is typed in by hand except `--asks` (times the human was asked). | `test_scorecard_numbers` |
 | S-2 | Appends one row to `.ship-proof/metrics.tsv` and writes a Markdown scorecard with the change versus the previous row. | `test_scorecard_files_and_trend` |
-| S-3 | Flags values past the thresholds (first-pass rate, rework, commit size, noise comments, unproven tasks); each flag names the rule or check to add. | `test_flags` |
+| S-3 | Flags values past the thresholds (first-pass rate, rework, commit size, K-2 comments, unproven tasks); each flag names the rule or check to add. | `test_flags` |
 
 ## decision-log
 
