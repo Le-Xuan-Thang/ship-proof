@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         why = ("comment" if text else None) if strict else is_noise(text)
         if why and not any(p.search(line) for p in allow):
             counts["noise"] += 1
-            label = "comment" if strict else f"noise comment ({why})"
+            label = "comment (move it to the commit message)" if strict else f"noise comment ({why})"
             problems.append(f"K-2 {label} in {path} ({commit[:7]}): {text[:80]}")
 
     for c, n, subject in commit_sizes(repo, base, skip):

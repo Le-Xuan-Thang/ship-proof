@@ -21,8 +21,11 @@ enforcement is a wish; prefer moving rules downward into scripts.
 5. **Report what was not checked**, plainly, every time.
 
 ## Code
-6. **No comments in code.** Names, small functions, types and tests say what
-   the code does; the commit message and the decision log say why. Tool
+6. **No comments in code; the why goes in the commit.** Names, small
+   functions, types and tests say what the code does. The reason (a constraint,
+   a measurement, an upstream quirk) goes in the body of the commit that adds
+   the code, where `git log` and `git blame` find it next to the change; a
+   choice between options goes in the decision log. Tool
    directives (`noqa`, `type: ignore`, `eslint-disable`, `SPDX-License-Identifier`)
    are not comments. Docstrings that are user-facing help (CLI usage, a public
    API) stay. A project that wants explanatory comments sets

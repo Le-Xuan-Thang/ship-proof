@@ -31,9 +31,12 @@ skip = ["vendor/**"]
 ```
 
 ## When K-2 fires
-Delete the comment. If it held something the code cannot show, move it: a
-better name or a smaller function for the what, a test for the behaviour, the
-commit message or `decision-log` for the why. Do not add the line to
+Delete the comment and move what it said into the commit: amend the commit
+message body with the reason (`git commit --amend`, or `git rebase` for an
+older unpushed commit). A better name or a smaller function replaces a comment
+that said what; a test replaces one that described behaviour. To remove old
+comments in bulk, quote each removed comment in the body of the commit that
+removes it, so `git log -S` still finds it. Do not add the line to
 `allow_comments` to get past the gate.
 
 ## When K-3 fires on unpushed work
