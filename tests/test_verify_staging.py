@@ -124,8 +124,10 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue({"G-2", "G-3", "G-4", "S-1", "C-1", "C-2"} <= codes, codes)
 
     def test_missing_scratch_dir_is_created(self):
-        self.scratch = self.scratch / "not" / "yet"
-        self.assertEqual(self.run(), 0)
+        p = FakeProject()
+        p.scratch = p.scratch / "not" / "yet"
+        self.assertEqual(p.run(), 0)
+        self.assertTrue(p.scratch.is_dir())
 
     def test_secret_from_setup_is_redacted(self):  # G-7
         p = FakeProject()
@@ -216,7 +218,8 @@ class Units(unittest.TestCase):
         # of that table in TOML: `setup` under [[database]] skipped the setup hook.
         for text in ('name = "x"\n[[database]]\nname = "m"\nlive = "a"\nsetup = "s"\n',
                      'name = "x"\nsetpu = "s"\n',
-                     'name = "x"\n[[check]]\ncmd = "c"\ntimout = 5\n'):
+                     'name = "x"\n[[check]]\ncmd = "c"\ntimout = 5\n',
+                     'name = "x"\n[browser]\nbase = "b"\n[browser.layout]\nmax_primay = 1\n'):
             with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
                 f.write(text)
             with self.assertRaises(ValueError, msg=text):
@@ -226,6 +229,11 @@ class Units(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
             f.write('name = "x"\n[gate]\nmax_commit_lines = 300\n')
         self.assertEqual(vs.load_profile(Path(f.name))["gate"]["max_commit_lines"], 300)
+
+    def test_layout_settings_are_allowed(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
+            f.write('name = "x"\n[browser]\nbase = "b"\n[browser.layout]\nprimary = ".btn"\n')
+        self.assertEqual(vs.load_profile(Path(f.name))["browser"]["layout"]["primary"], ".btn")
 
     def test_copy_db_includes_wal_and_is_private(self):
         tmp = Path(tempfile.mkdtemp())
