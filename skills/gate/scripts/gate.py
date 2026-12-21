@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""gate.py - the fast local gate: seconds, not a CI queue.
+
+Usage:
+    gate.py REPO [--base REF]      check commits in BASE..HEAD (default: merge-base
+                                   with origin/main or main, else the root commit)
+    gate.py REPO --install-hook    run the gate on every `git push`
+
+Checks:
+    K-1  unit commands from .ship-proof/staging.toml (`unit`) pass
+    K-2  no noise comments added (restating, narrating, step-numbering)
+    K-3  no commit changes more than [gate].max_commit_lines lines
+    K-4  no secrets or conflict markers added
+Appends the result to .ship-proof/gates.jsonl. Exit 0 pass, 1 fail.
+
+Settings, all optional, in .ship-proof/staging.toml:
+    [gate]
+    max_commit_lines = 400
+    allow_comments = ["regex", ...]      # never flag lines matching these
+    skip = ["docs/**", "*.lock"]         # paths the diff checks ignore
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fnmatch
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+_HASH = r"#(?![!\[])"
+_SLASH = r"//|/\*+|\*(?!/)"
+COMMENT_BY_EXT = {
+    **dict.fromkeys((".py", ".sh", ".bash", ".rb", ".pl", ".r", ".yaml", ".yml", ".toml"), _HASH),
+    **dict.fromkeys((".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".c", ".h",
+                     ".cc", ".cpp", ".cs", ".swift", ".scala", ".php", ".dart"), _SLASH),
+    **dict.fromkeys((".css", ".scss"), r"/\*+|\*(?!/)"),
+    **dict.fromkeys((".html", ".vue", ".svelte", ".xml"), r"<!--|\{#|" + _SLASH),
+    **dict.fromkeys((".sql", ".lua"), r"--"),
+}
+COMMENT = {ext: re.compile(r"^\s*(?:" + pat + r")\s*(?P<text>.*?)\s*(?:\*/|-->|#\})?\s*$")
+           for ext, pat in COMMENT_BY_EXT.items()}
+
+# Comments that say what the next line already says, or narrate the agent's work.
+RESTATE = re.compile(
+    r"^(import|imports|define|defines|create|creates|initiali[sz]e|init|set|sets|get|gets|"
+    r"return|returns|call|calls|loop|iterate|increment|decrement|add|adds|update|updates|"
+    r"print|prints|open|close|check if|instantiate|declare|assign)\b[\w\s,.'()-]{0,40}$", re.I)
+NARRATE = re.compile(
+    r"^(now,? (we|let's|i)|here,? (we|i)|this (function|method|class|code|line|block|helper) "
+    r"(is used to|will|does|handles|is responsible)|we (now|then|first|need to) |"
+    r"let's |as (requested|you asked|mentioned)|added (this|a|the) |changed (this|to) |"
+    r"(the )?following (code|function|block)|end of (function|class|loop|file)|"
+    r"(updated|fixed|modified) (by|per|as per|according to))", re.I)
+STEP = re.compile(r"^(step\s*\d+|\d+[.)])\s*[:.)-]?\s*\w", re.I)
+
+# Generated evidence and lockfiles are not code to review.
+DEFAULT_SKIP = [".ship-proof/runs/**", ".ship-proof/*.jsonl", ".ship-proof/*.tsv",
+                ".ship-proof/scorecards/**", "*.lock", "package-lock.json", "*.min.js", "*.svg"]
+
+SECRET = re.compile(
+    r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|"
+    r"github_pat_[A-Za-z0-9_]{40,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|"
+    r"sk-ant-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35})")
+MARKER = re.compile(r"^(<<<<<<<|>>>>>>>)( |$)|^=======$")
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], text=True, capture_output=True,
+                          check=True).stdout
+
+
+def default_base(repo: Path) -> str:
+    for ref in ("origin/main", "origin/master", "main", "master"):
+        r = subprocess.run(["git", "-C", str(repo), "merge-base", "HEAD", ref],
+                           text=True, capture_output=True)
+        base = r.stdout.strip()
+        if r.returncode == 0 and base and base != git(repo, "rev-parse", "HEAD").strip():
+            return base
+    return git(repo, "rev-list", "--max-parents=0", "HEAD").split()[-1]
+
+
+def is_noise(text: str) -> str | None:
+    t = text.strip().rstrip(".:")
+    if not t or t.lower().startswith(("noqa", "type:", "pragma", "eslint", "prettier",
+                                      "fmt:", "pylint", "nolint", "ts-", "@ts-", "istanbul",
+                                      "todo(", "fixme(", "shellcheck")):
+        return None
+    if NARRATE.match(t):
+        return "narrates"
+    if STEP.match(t):
+        return "step-numbers"
+    if RESTATE.match(t) and len(t.split()) <= 6:
+        return "restates the code"
+    return None
+
+
+def added_lines(repo: Path, base: str, skip: list[str]):
+    """(commit, path, line) for every added line in base..HEAD."""
+    commits = git(repo, "rev-list", "--reverse", f"{base}..HEAD").split()
+    for c in commits:
+        diff = git(repo, "show", "--format=", "--unified=0", "--no-color", c)
+        path = None
+        for ln in diff.splitlines():
+            if ln.startswith("+++ "):
+                p = ln[4:]
+                path = None if p == "/dev/null" else p[2:] if p.startswith("b/") else p
+                if path and any(fnmatch.fnmatch(path, pat) for pat in skip):
+                    path = None
+            elif path and ln.startswith("+") and not ln.startswith("+++"):
+                yield c, path, ln[1:]
+
+
+def commit_sizes(repo: Path, base: str, skip: list[str]) -> list[tuple[str, int, str]]:
+    out = []
+    for c in git(repo, "rev-list", "--reverse", f"{base}..HEAD").split():
+        stat = git(repo, "show", "--format=%s", "--numstat", c).splitlines()
+        subject, n = stat[0] if stat else "", 0
+        for ln in stat[1:]:
+            parts = ln.split("\t")
+            if len(parts) == 3 and parts[0].isdigit() and not any(
+                    fnmatch.fnmatch(parts[2], pat) for pat in skip):
+                n += int(parts[0]) + int(parts[1])
+        out.append((c[:7], n, subject))
+    return out
+
+
+def load_settings(repo: Path) -> tuple[list, dict]:
+    path = repo / ".ship-proof/staging.toml"
+    if not path.exists():
+        return [], {}
+    with open(path, "rb") as f:
+        prof = tomllib.load(f)
+    unit = [u.replace("{python}", prof.get("python", sys.executable)) for u in prof.get("unit", [])]
+    return unit, prof.get("gate", {})
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("repo")
+    ap.add_argument("--base")
+    ap.add_argument("--install-hook", action="store_true")
+    ap.add_argument("--no-unit", action="store_true", help="diff checks only")
+    a = ap.parse_args(argv)
+    repo = Path(a.repo).resolve()
+
+    if a.install_hook:
+        hook = Path(git(repo, "rev-parse", "--git-path", "hooks").strip())
+        hook = (repo / hook if not hook.is_absolute() else hook) / "pre-push"
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        hook.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} "
+                        f"{shlex.quote(str(Path(__file__).resolve()))} \"$(git rev-parse --show-toplevel)\"\n")
+        hook.chmod(0o755)
+        print(f"installed {hook}")
+        return 0
+
+    t0 = time.monotonic()
+    unit, cfg = load_settings(repo)
+    base = a.base or default_base(repo)
+    limit = int(cfg.get("max_commit_lines", 400))
+    allow = [re.compile(p) for p in cfg.get("allow_comments", [])]
+    skip = DEFAULT_SKIP + list(cfg.get("skip", []))
+    problems: list[str] = []
+    counts = {"unit_failed": 0, "noise": 0, "big_commits": 0, "secrets": 0, "markers": 0,
+              "comment_lines": 0, "code_lines": 0}
+
+    if not a.no_unit:
+        for cmd in unit:
+            args = [os.path.expanduser(x) for x in shlex.split(cmd)]
+            r = subprocess.run(args, cwd=repo, text=True, capture_output=True)
+            if r.returncode != 0:
+                counts["unit_failed"] += 1
+                tail = [x for x in (r.stdout + r.stderr).splitlines() if x.strip()][-1:]
+                problems.append(f"K-1 unit failed: {cmd} ({tail[0] if tail else ''})")
+
+    for commit, path, line in added_lines(repo, base, skip):
+        if SECRET.search(line):
+            counts["secrets"] += 1
+            problems.append(f"K-4 secret-like value added in {path} ({commit[:7]})")
+        if MARKER.match(line):
+            counts["markers"] += 1
+            problems.append(f"K-4 conflict marker in {path} ({commit[:7]})")
+        pattern = COMMENT.get(Path(path).suffix.lower())
+        if pattern is None or not line.strip():
+            continue
+        m = pattern.match(line)
+        if not m:
+            counts["code_lines"] += 1
+            continue
+        counts["comment_lines"] += 1
+        text = m.group("text")
+        why = is_noise(text)
+        if why and not any(p.search(line) for p in allow):
+            counts["noise"] += 1
+            problems.append(f"K-2 noise comment ({why}) in {path} ({commit[:7]}): {text[:80]}")
+
+    for c, n, subject in commit_sizes(repo, base, skip):
+        if n > limit:
+            counts["big_commits"] += 1
+            problems.append(f"K-3 commit {c} changes {n} lines (> {limit}): {subject[:60]}. Split it.")
+
+    ok = not problems
+    head = git(repo, "rev-parse", "--short", "HEAD").strip()
+    entry = {"ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "sha": head,
+             "base": base[:7], "ok": ok, "seconds": round(time.monotonic() - t0, 1), **counts}
+    log = repo / ".ship-proof/gates.jsonl"
+    log.parent.mkdir(exist_ok=True)
+    with open(log, "a") as f:
+        f.write(json.dumps(entry) + "\n")
+    for p in problems:
+        print(p)
+    density = counts["comment_lines"] / max(1, counts["code_lines"] + counts["comment_lines"])
+    print(f"gate {'PASS' if ok else 'FAIL'} {base[:7]}..{head} in {entry['seconds']}s: "
+          f"{len(problems)} problem(s), comment density {density:.0%}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
