@@ -218,6 +218,11 @@ class Units(unittest.TestCase):
             with self.assertRaises(ValueError, msg=text):
                 vs.load_profile(Path(f.name))
 
+    def test_gate_section_is_allowed(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
+            f.write('name = "x"\n[gate]\nmax_commit_lines = 300\n')
+        self.assertEqual(vs.load_profile(Path(f.name))["gate"]["max_commit_lines"], 300)
+
     def test_copy_db_includes_wal_and_is_private(self):
         tmp = Path(tempfile.mkdtemp())
         src = sqlite3.connect(tmp / "a.db")

@@ -54,7 +54,8 @@ PROFILE = ".ship-proof/staging.toml"
 # ------------------------------------------------------------------ profile
 
 KEYS = {
-    "": {"name", "python", "unit", "setup", "runs_dir", "database", "service", "check", "browser"},
+    "": {"name", "python", "unit", "setup", "runs_dir", "database", "service", "check", "browser",
+         "gate"},
     "database": {"name", "live"},
     "service": {"name", "cmd", "cwd", "port", "health", "env", "start_timeout"},
     "check": {"name", "code", "cmd", "tag", "timeout"},
