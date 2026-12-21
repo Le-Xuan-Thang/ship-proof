@@ -9,6 +9,24 @@ Tests passing says the page works. It does not say the page is good. Every UI
 change gets this pass before it is done; the human should never be the first
 one to notice clutter.
 
+## 0. Name the patterns (before judging anything)
+
+You cannot compare what you cannot name. List every region of the screen and
+give it its standard name from [`references/patterns.md`](references/patterns.md):
+sidebar, account menu, workspace switcher, page header, toolbar, stat strip,
+data table, empty state, popover, dialog... For each region write:
+
+- **Pattern**: the standard name, and the design system that defines it
+  (APG, Material 3, Apple HIG, Primer, Atlassian, Carbon, Polaris).
+- **Placement**: where that pattern normally sits; where ours sits; why they differ.
+- **Behaviour contract**: what the spec requires (Esc closes, outside click closes,
+  focus returns, `aria-expanded`, keyboard). Check ours against it.
+- **Platform form**: the same job on a phone often needs a different pattern
+  (dropdown on desktop, bottom sheet on a phone).
+
+A region with no name is an improvisation: replace it with the named pattern or
+write down why not.
+
 ## 1. Measure (automatic, blocks staging)
 
 `verify-staging --browser` runs `layout_rules.js` on every page, desktop
@@ -44,7 +62,7 @@ each; "fine" is not an answer, say why.
 5. **Is it convenient?** Fewest clicks for the common task; filters apply without an extra button;
    defaults sensible; empty states say what to do next.
 6. **Could it be better?** Name one concrete improvement even when it looks done. Do it or record why not.
-7. **Which reference?** Name a product whose equivalent screen you compared against
+7. **Which reference?** Name the pattern (step 0) and a product whose equivalent region you compared against
    (GitHub settings and members, Linear, Stripe dashboard, Vercel, Cloudflare, the OpenAI/Anthropic
    consoles). Borrow the pattern, not the look.
 8. **Is it AI slop?** Check the list below. Any hit is a defect.
@@ -67,5 +85,7 @@ Put the critique (the eight answers and the reference) in the commit message
 body or in `.ship-proof/design/<page>.md` when it is long, so the next change
 starts from it.
 
-Done when: U-1..U-5 pass on the commit, and every changed page has written
-answers with a named reference and no slop hits left.
+Done when: U-1..U-5 pass on the commit, every region of every changed page is
+named with its pattern and checked against that pattern's behaviour contract,
+and every changed page has written answers with a named reference and no slop
+hits left.
