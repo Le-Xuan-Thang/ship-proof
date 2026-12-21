@@ -25,6 +25,41 @@ rows carry the same code, so each claim can be traced to its evidence.
 | D-3 | Refuses a dirty tree. |
 | D-4 | Backs up every database with the backup API and checks `integrity_check` before any change; keeps the last N. |
 | D-5 | Installs, reloads and restarts in the profile's order, at a moment with no open connections if possible. |
-| D-6 | Smoke checks: local health, public URLs return the expected codes, installed version equals the SHA. |
+| D-6 | Smoke checks: local health, public URLs return the expected codes, installed version equals the SHA, and every static asset the public page links to is byte-identical to the installed file (a CDN can keep serving the old stylesheet for hours). |
 | D-7 | A failed smoke check rolls back code (and data, if the schema moved past what the old code reads), restarts, re-checks, exits non-zero. |
 | D-8 | Writes a deploy record: old and new SHA, backup path, smoke results, rollback or not. No secrets. |
+
+## slice (task plan with computed completion)
+
+| Code | Guarantee | Evidence |
+|---|---|---|
+| T-1 | A plan is refused unless every task has an id, a title and a `done_when` command; ids are unique; dependencies exist and have no cycle. | `test_plan_validation` |
+| T-2 | "Done" is computed: a task is done only if its `done_when` command passes on the current tree. There is no field to set by hand. | `test_status_is_computed` |
+| T-3 | `red ID` records that the check failed before the work started; `status` flags tasks that went green without a recorded red as `unproven`. | `test_red_then_green`, `test_green_without_red_is_unproven` |
+| T-4 | `next` returns the first task that is not done and whose dependencies are done. | `test_next_respects_dependencies` |
+| T-5 | Every `red`/`status` appends to `.ship-proof/tasks-log.jsonl` (time, sha, task, state). | `test_log_is_appended` |
+
+## gate (fast local gate instead of heavy CI)
+
+| Code | Guarantee | Evidence |
+|---|---|---|
+| K-1 | Runs the profile's unit commands; any failure fails the gate. | `test_unit_failure_fails_gate` |
+| K-2 | Fails on noise comments added in the range: comments that restate the next line, narrate ("Now we…", "This function…"), or step-number the code. | `test_noise_comments` |
+| K-3 | Fails when a commit in the range changes more lines than `max_commit_lines`. | `test_commit_size` |
+| K-4 | Fails on secrets or conflict markers in added lines. | `test_secrets_and_markers` |
+| K-5 | Appends the result to `.ship-proof/gates.jsonl`; `--install-hook` makes it the pre-push hook. | `test_gate_log_and_hook` |
+
+## scorecard (quantify, keep, evolve)
+
+| Code | Guarantee | Evidence |
+|---|---|---|
+| S-1 | Computes the session's numbers from git, gate, staging and task logs; nothing is typed in by hand except `--asks` (times the human was asked). | `test_scorecard_numbers` |
+| S-2 | Appends one row to `.ship-proof/metrics.tsv` and writes a Markdown scorecard with the change versus the previous row. | `test_scorecard_files_and_trend` |
+| S-3 | Flags values past the thresholds (first-pass rate, rework, commit size, noise comments, unproven tasks); each flag names the rule or check to add. | `test_flags` |
+
+## decision-log
+
+| Code | Guarantee | Evidence |
+|---|---|---|
+| L-1 | `add` appends one TSV row (time, phase, decision, why, evidence, result); cells are single-line and spreadsheet-safe. | `test_add_sanitizes` |
+| L-2 | `audit` fails if a committed row was edited or removed (append-only), or if evidence does not resolve (unknown commit, missing path). | `test_audit_append_only`, `test_audit_evidence` |
