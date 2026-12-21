@@ -252,8 +252,10 @@ def main(args: list[str] | None = None) -> int:
     print(f"=== verify-staging {prof['name']} @ {sha}"
           + (" (dirty tree: HEAD is what gets tested)" if dirty else ""))
     started = dt.datetime.now(dt.timezone.utc)
-    scratch = Path(tempfile.mkdtemp(prefix=f"staging-{prof['name']}-",
-                                    dir=os.environ.get("SHIP_PROOF_SCRATCH") or None))
+    base = os.environ.get("SHIP_PROOF_SCRATCH") or None
+    if base:
+        Path(base).mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix=f"staging-{prof['name']}-", dir=base))
     os.chmod(scratch, 0o700)
     rep = Report()
     procs: list[subprocess.Popen] = []

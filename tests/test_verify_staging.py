@@ -123,6 +123,10 @@ class EndToEnd(unittest.TestCase):
         codes = {c["code"] for c in rep["checks"]}
         self.assertTrue({"G-2", "G-3", "G-4", "S-1", "C-1", "C-2"} <= codes, codes)
 
+    def test_missing_scratch_dir_is_created(self):
+        self.scratch = self.scratch / "not" / "yet"
+        self.assertEqual(self.run(), 0)
+
     def test_secret_from_setup_is_redacted(self):  # G-7
         p = FakeProject()
         p.run()
