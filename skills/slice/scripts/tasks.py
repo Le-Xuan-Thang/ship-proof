@@ -95,7 +95,6 @@ def sha(repo: Path) -> str:
     return r.stdout.strip() or "-"
 
 
-# Output that means the check never reached the behaviour it is meant to test.
 BROKEN = re.compile(r"has no attribute '?test|Ran 0 tests|no tests ran|collected 0 items|"
                     r"ModuleNotFoundError|ImportError|SyntaxError|can't open file|"
                     r"No such file or directory|command not found|not found: |syntax error|"

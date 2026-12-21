@@ -74,7 +74,7 @@ class Slice(unittest.TestCase):
         self.r.commit("plan", {".ship-proof/tasks.toml": PLAN})
         self.p = str(self.r.path)
 
-    def test_plan_validation(self):  # T-1
+    def test_plan_validation(self):
         bad = {
             "no check": '[[task]]\nid = "A"\ntitle = "t"\n',
             "dup": '[[task]]\nid="A"\ntitle="t"\ndone_when="true"\n[[task]]\nid="A"\ntitle="t"\ndone_when="true"\n',
@@ -87,21 +87,21 @@ class Slice(unittest.TestCase):
             self.r.write({".ship-proof/tasks.toml": text})
             self.assertEqual(quiet(tasks.main, ["check", self.p])[0], 2, name)
 
-    def test_status_is_computed(self):  # T-2
+    def test_status_is_computed(self):
         self.assertEqual(quiet(tasks.main, ["status", self.p])[0], 1)
         (self.r.path / "flag1").write_text("")
         (self.r.path / "flag2").write_text("")
         self.assertEqual(quiet(tasks.main, ["status", self.p])[0], 0)
 
-    def test_red_then_green(self):  # T-3
+    def test_red_then_green(self):
         self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 0)
         (self.r.path / "flag1").write_text("")
         _, out = quiet(tasks.main, ["status", self.p])
         self.assertIn("[x] T1", out)
         self.assertNotIn("T1 flag file exists  (unproven", out)
-        self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 1)  # already green
+        self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 1)
 
-    def test_red_must_fail_for_the_right_reason(self):  # T-3
+    def test_red_must_fail_for_the_right_reason(self):
         """A check that cannot find its test is broken, not red."""
         fakes = ["echo \"AttributeError: type object 'X' has no attribute 'test_y'\"; exit 1",
                  "echo 'Ran 0 tests in 0.000s'; exit 1",
@@ -118,19 +118,19 @@ class Slice(unittest.TestCase):
             self.assertEqual(quiet(tasks.main, ["red", self.p, "T1"])[0], 1, cmd)
         self.assertFalse((self.r.path / ".ship-proof/tasks-log.jsonl").exists())
 
-    def test_green_without_red_is_unproven(self):  # T-3
+    def test_green_without_red_is_unproven(self):
         (self.r.path / "flag1").write_text("")
         _, out = quiet(tasks.main, ["status", self.p])
         self.assertIn("unproven", out)
 
-    def test_next_respects_dependencies(self):  # T-4
+    def test_next_respects_dependencies(self):
         _, out = quiet(tasks.main, ["next", self.p])
         self.assertIn("T1", out)
         (self.r.path / "flag1").write_text("")
         _, out = quiet(tasks.main, ["next", self.p])
         self.assertIn("T2", out)
 
-    def test_log_is_appended(self):  # T-5
+    def test_log_is_appended(self):
         quiet(tasks.main, ["red", self.p, "T1"])
         quiet(tasks.main, ["status", self.p])
         log = [json.loads(x) for x in (self.r.path / tasks.LOG).read_text().splitlines()]
@@ -174,7 +174,7 @@ class Gate(unittest.TestCase):
         for text in ("the upstream needs this", "trailing note", "header"):
             self.assertIn(text, out)
 
-    def test_noise_comments(self):  # K-2
+    def test_noise_comments(self):
         self.r.commit("profile", {".ship-proof/staging.toml": 'name = "x"\n[gate]\ncomments = "why"\n'})
         self.branch()
         self.r.commit("feat: add", {"app.py": "# Retry once: the upstream drops the first\n"
@@ -186,9 +186,9 @@ class Gate(unittest.TestCase):
                                               "# Set x\nx = 1\n"})
         rc, out = self.run_gate("--no-unit")
         self.assertEqual(rc, 1)
-        self.assertEqual(out.count("K-2"), 4, out)  # the // line is in a .py file: not a comment
+        self.assertEqual(out.count("K-2"), 4, out)
 
-    def test_unit_failure_fails_gate(self):  # K-1
+    def test_unit_failure_fails_gate(self):
         self.r.commit("profile", {".ship-proof/staging.toml": 'name = "x"\nunit = ["false"]\n'})
         self.branch()
         self.r.commit("feat: x", {"a.py": "x = 1\n"})
@@ -196,7 +196,7 @@ class Gate(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("K-1", out)
 
-    def test_commit_size(self):  # K-3
+    def test_commit_size(self):
         self.r.commit("profile", {".ship-proof/staging.toml":
                                   'name = "x"\n[gate]\nmax_commit_lines = 10\n'})
         self.branch()
@@ -205,14 +205,14 @@ class Gate(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("K-3", out)
 
-    def test_generated_reports_do_not_count(self):  # K-3
+    def test_generated_reports_do_not_count(self):
         self.r.commit("profile", {".ship-proof/staging.toml":
                                   'name = "x"\n[gate]\nmax_commit_lines = 10\n'})
         self.branch()
         self.r.commit("runs", {".ship-proof/runs/r.md": "row\n" * 50, "a.py": "x = 1\n"})
         self.assertEqual(self.run_gate("--no-unit")[0], 0)
 
-    def test_secrets_and_markers(self):  # K-4
+    def test_secrets_and_markers(self):
         self.branch()
         self.r.commit("feat: oops", {"cfg.txt": "token = ghp_" + "a" * 36 + "\n<<<<<<< HEAD\n"})
         rc, out = self.run_gate("--no-unit")
@@ -220,7 +220,7 @@ class Gate(unittest.TestCase):
         self.assertIn("secret-like", out)
         self.assertIn("conflict marker", out)
 
-    def test_gate_log_and_hook(self):  # K-5
+    def test_gate_log_and_hook(self):
         self.branch()
         self.r.commit("feat: a", {"a.py": "x = 1\n"})
         self.run_gate("--no-unit")
@@ -258,15 +258,15 @@ class Score(unittest.TestCase):
             + json.dumps({"ts": now, "task": "T1", "state": "done", "proven": True}) + "\n"
             + json.dumps({"ts": now, "task": "T2", "state": "done", "proven": False}) + "\n")
 
-    def test_generated_reports_do_not_count_as_code(self):  # S-1
+    def test_generated_reports_do_not_count_as_code(self):
         self.r.commit("chore: runs", {".ship-proof/runs/big.json": "{}\n" * 900,
                                       ".ship-proof/gates.jsonl": "{}\n" * 50})
         row = scorecard.measure(self.r.path, scorecard.parse_time("2000-01-01T00:00:00Z"),
                                 self.base, asks=0)
         self.assertLess(row["max_commit_lines"], 10)
-        self.assertEqual(row["test_share"], 0.5)  # 2 test lines of 4 added
+        self.assertEqual(row["test_share"], 0.5)
 
-    def test_scorecard_numbers(self):  # S-1
+    def test_scorecard_numbers(self):
         row = scorecard.measure(self.r.path, scorecard.parse_time("2000-01-01T00:00:00Z"),
                                 self.base, asks=1)
         self.assertEqual((row["commits"], row["fix_commits"], row["rework_ratio"]), (2, 1, 0.5))
@@ -277,7 +277,7 @@ class Score(unittest.TestCase):
         self.assertEqual((row["tasks_total"], row["tasks_done"], row["tasks_unproven"]), (2, 2, 1))
         self.assertEqual(row["human_asks"], 1)
 
-    def test_scorecard_files_and_trend(self):  # S-2
+    def test_scorecard_files_and_trend(self):
         quiet(scorecard.main, [self.p, "--since", self.base])
         self.r.commit("feat: b", {"b.py": "y = 1\n"})
         _, out = quiet(scorecard.main, [self.p, "--since", self.base])
@@ -288,7 +288,7 @@ class Score(unittest.TestCase):
         self.assertIn("| commits | 3 | +1 |", out)
         self.assertTrue(list((self.r.path / ".ship-proof/scorecards").glob("*.md")))
 
-    def test_flags(self):  # S-3
+    def test_flags(self):
         row = scorecard.measure(self.r.path, scorecard.parse_time("2000-01-01T00:00:00Z"),
                                 self.base, asks=0)
         found = " ".join(scorecard.flags(row))
@@ -302,7 +302,7 @@ class Decisions(unittest.TestCase):
         self.p = str(self.r.path)
         self.sha = self.r.git("rev-parse", "--short", "HEAD").strip()
 
-    def test_add_sanitizes(self):  # L-1
+    def test_add_sanitizes(self):
         self.assertEqual(decisions.add(self.r.path, ["p", "=SUM(A1)", "why\tnot\nnow", self.sha, "ok"]), 0)
         rows = (self.r.path / decisions.LOG).read_text().splitlines()
         cells = rows[1].split("\t")
@@ -311,7 +311,7 @@ class Decisions(unittest.TestCase):
         self.assertEqual(cells[3], "why not now")
         self.assertEqual(quiet(decisions.add, self.r.path, ["p", "", "w", "e", "r"])[0], 2)
 
-    def test_audit_evidence(self):  # L-2
+    def test_audit_evidence(self):
         decisions.add(self.r.path, ["p", "d", "w", f"{self.sha}, README", "ok"])
         self.assertEqual(quiet(decisions.audit, self.r.path)[0], 0)
         decisions.add(self.r.path, ["p", "d", "w", "deadbee, missing/file.py:3", "ok"])
@@ -320,7 +320,7 @@ class Decisions(unittest.TestCase):
         self.assertIn("commit deadbee not found", out)
         self.assertIn("path missing/file.py not found", out)
 
-    def test_audit_append_only(self):  # L-2
+    def test_audit_append_only(self):
         decisions.add(self.r.path, ["p", "first", "w", "README", "ok"])
         self.r.commit("log", {})
         log = self.r.path / decisions.LOG

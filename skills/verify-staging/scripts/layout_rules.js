@@ -1,9 +1,3 @@
-// Measurable layout rules, evaluated in the page. Returns [{code, problem}].
-// U-1 page wider than the viewport. U-2 a scroll container clips its content
-// (desktop only: on a phone a sideways-scrolling table is fine). U-3 on a phone
-// the page title starts below the first third of the screen. U-4 more primary
-// buttons in the first screen than the reader can choose between. U-5 controls
-// smaller than a fingertip on a phone.
 (opts) => {
   const out = [];
   const vis = (el) => {

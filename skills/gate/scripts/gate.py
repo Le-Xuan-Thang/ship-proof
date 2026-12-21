@@ -71,7 +71,6 @@ def python_comments(repo: Path, commit: str, path: str) -> dict[int, str] | None
         return None
 
 
-# Comments that say what the next line already says, or narrate the agent's work.
 RESTATE = re.compile(
     r"^(import|imports|define|defines|create|creates|initiali[sz]e|init|set|sets|get|gets|"
     r"return|returns|call|calls|loop|iterate|increment|decrement|add|adds|update|updates|"
@@ -84,7 +83,6 @@ NARRATE = re.compile(
     r"(updated|fixed|modified) (by|per|as per|according to))", re.I)
 STEP = re.compile(r"^(step\s*\d+|\d+[.)])\s*[:.)-]?\s*\w", re.I)
 
-# Generated evidence and lockfiles are not code to review.
 DEFAULT_SKIP = [".ship-proof/runs/**", ".ship-proof/*.jsonl", ".ship-proof/*.tsv",
                 ".ship-proof/scorecards/**", "*.lock", "package-lock.json", "*.min.js", "*.svg"]
 

@@ -33,7 +33,6 @@ FIELDS = ["ts", "session", "since", "head", "commits", "lines_changed", "max_com
           "staging_pass_rate", "staging_checks", "tasks_total", "tasks_done",
           "tasks_unproven", "deploys", "rollbacks", "human_asks"]
 
-# Threshold, direction, and what to do when crossed.
 RULES = {
     "staging_first_pass": (0.8, "min", "Bugs reach staging: add the missing unit or mock-level "
                            "test for each staging failure before fixing it."),
@@ -122,7 +121,6 @@ def measure(repo: Path, since: dt.datetime, ref: str | None, asks: int) -> dict:
             continue
         if d.get("kind") == "verify-staging" and parse_time(d["started"]) >= since:
             staging.append(d)
-    # First pass: the first staging run of each SHA passed.
     first: dict[str, bool] = {}
     for d in sorted(staging, key=lambda d: d["started"]):
         first.setdefault(d["sha"], bool(d["ok"]))

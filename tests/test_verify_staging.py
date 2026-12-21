@@ -130,20 +130,20 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(p.run(), 0)
         self.assertTrue(p.scratch.is_dir())
 
-    def test_secret_from_setup_is_redacted(self):  # G-7
+    def test_secret_from_setup_is_redacted(self):
         p = FakeProject()
         p.run()
         text = "".join(f.read_text() for f in p.runs.iterdir() if f.is_file())
         self.assertNotIn(SECRET, text)
         self.assertIn("[redacted]", text)
 
-    def test_cleanup_leaves_nothing_and_live_db_untouched(self):  # G-2, G-6
+    def test_cleanup_leaves_nothing_and_live_db_untouched(self):
         p = FakeProject()
         p.run()
         self.assertEqual(list(p.scratch.iterdir()), [])
         n = sqlite3.connect(p.tmp / "live.db").execute("select count(*) from t").fetchone()[0]
         self.assertEqual(n, 5)
-        with socket.socket() as s:  # service stopped
+        with socket.socket() as s:
             self.assertNotEqual(s.connect_ex(("127.0.0.1", p.port)), 0)
 
     def test_failing_check_fails_run(self):
@@ -158,7 +158,7 @@ class EndToEnd(unittest.TestCase):
         p2 = FakeProject(checks='[[check]]\nname = "slow"\ntag = "full"\ncmd = "{python} check_fail.py"\n')
         self.assertEqual(p2.run("--tag", "full"), 1)
 
-    def test_service_that_dies_is_reported(self):  # G-2
+    def test_service_that_dies_is_reported(self):
         p = FakeProject()
         toml = p.repo / ".ship-proof/staging.toml"
         toml.write_text(toml.read_text().replace("-m http.server", "-c 'import sys; sys.exit(1)'"))
@@ -169,19 +169,19 @@ class EndToEnd(unittest.TestCase):
 
 
 class Guards(unittest.TestCase):
-    def test_refuses_dirty_tree(self):  # G-1
+    def test_refuses_dirty_tree(self):
         p = FakeProject()
         (p.repo / "unit_ok.py").write_text("print('changed')")
         self.assertEqual(p.run(), 2)
         self.assertFalse(p.runs.exists())
 
-    def test_tests_head_not_working_tree(self):  # G-1
+    def test_tests_head_not_working_tree(self):
         p = FakeProject()
         (p.repo / "unit_ok.py").write_text("import sys; sys.exit(1)")
-        self.assertEqual(p.run("--allow-dirty"), 0)  # HEAD's unit_ok.py still passes
+        self.assertEqual(p.run("--allow-dirty"), 0)
         self.assertTrue(p.report()["dirty"])
 
-    def test_refuses_busy_port(self):  # G-2
+    def test_refuses_busy_port(self):
         p = FakeProject()
         s = socket.socket()
         s.bind(("127.0.0.1", p.port))
@@ -191,7 +191,7 @@ class Guards(unittest.TestCase):
         finally:
             s.close()
 
-    def test_crash_still_reports_and_cleans(self):  # G-6
+    def test_crash_still_reports_and_cleans(self):
         p = FakeProject()
         toml = p.repo / ".ship-proof/staging.toml"
         toml.write_text(toml.read_text().replace(str(p.tmp / "live.db"), "/nonexistent/x.db"))
@@ -215,8 +215,6 @@ class Units(unittest.TestCase):
             vs.load_profile(Path(f.name))
 
     def test_unknown_keys_are_rejected(self):
-        # A top-level key written after a [[table]] header silently becomes part
-        # of that table in TOML: `setup` under [[database]] skipped the setup hook.
         for text in ('name = "x"\n[[database]]\nname = "m"\nlive = "a"\nsetup = "s"\n',
                      'name = "x"\nsetpu = "s"\n',
                      'name = "x"\n[[check]]\ncmd = "c"\ntimout = 5\n',

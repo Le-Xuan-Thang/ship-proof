@@ -51,8 +51,6 @@ HERE = Path(__file__).resolve()
 PROFILE = ".ship-proof/staging.toml"
 
 
-# ------------------------------------------------------------------ profile
-
 KEYS = {
     "": {"name", "python", "unit", "setup", "runs_dir", "database", "service", "check", "browser",
          "gate"},
@@ -67,8 +65,6 @@ KEYS = {
 def load_profile(path: Path) -> dict:
     with open(path, "rb") as f:
         prof = tomllib.load(f)
-    # Unknown keys are errors, not ignored: in TOML a top-level key written after
-    # a [[table]] header silently joins that table.
     sections = {"": [prof], "browser": [prof.get("browser", {})],
                 "browser.layout": [prof.get("browser", {}).get("layout", {})],
                 **{k: prof.get(k, []) for k in ("database", "service", "check")}}
@@ -103,8 +99,6 @@ def argv(value: str | list[str], ctx: dict) -> list[str]:
     parts = value if isinstance(value, list) else shlex.split(value)
     return [expand(p, ctx) for p in parts]
 
-
-# ------------------------------------------------------------------ report
 
 class Report:
     def __init__(self) -> None:
@@ -151,8 +145,6 @@ def last_line(text: str) -> str:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     return lines[-1] if lines else ""
 
-
-# ------------------------------------------------------------------ helpers
 
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], text=True, capture_output=True,
@@ -222,8 +214,6 @@ def stop(procs: list[subprocess.Popen]) -> None:
             os.killpg(p.pid, signal.SIGKILL)
 
 
-# ------------------------------------------------------------------ main
-
 def main(args: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("repo")
@@ -243,11 +233,11 @@ def main(args: list[str] | None = None) -> int:
         return 2
     sha = git(repo, "rev-parse", "--short", "HEAD")
     dirty = git(repo, "status", "--porcelain", "--untracked-files=no")
-    if dirty and not a.allow_dirty:  # G-1
+    if dirty and not a.allow_dirty:
         print(f"refusing: {repo} has uncommitted changes; commit them or pass --allow-dirty\n{dirty}")
         return 2
     busy = [s["port"] for s in prof.get("service", []) if not port_free(int(s["port"]))]
-    if busy:  # G-2
+    if busy:
         print(f"refusing: staging ports already in use: {busy}")
         return 2
 
@@ -262,7 +252,7 @@ def main(args: list[str] | None = None) -> int:
     rep = Report()
     procs: list[subprocess.Popen] = []
 
-    def cleanup() -> None:  # G-6
+    def cleanup() -> None:
         stop(procs)
         for f in scratch.rglob("*.db*"):
             f.unlink(missing_ok=True)
@@ -277,7 +267,7 @@ def main(args: list[str] | None = None) -> int:
     signal.signal(signal.SIGTERM, on_signal)
     try:
         run(a, prof, repo, sha, scratch, procs, rep)
-    except Exception as e:  # a crash is a failed run that still reports
+    except Exception as e:
         rep.add("G-0", "run finished", False, f"{type(e).__name__}: {e}")
     finally:
         cleanup()
@@ -305,14 +295,12 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
            **{f"STAGING_PORT_{k.upper()}": str(v) for k, v in ports.items()}}
     tags = set(a.tag)
 
-    # G-3 unit suites on the exported HEAD.
     for cmd in prof.get("unit", []):
         r = subprocess.run(argv(cmd, ctx), cwd=src, env=env, text=True, capture_output=True,
                            timeout=1800)
         rep.add("G-3", f"unit {cmd if isinstance(cmd, str) else ' '.join(cmd)}",
                 r.returncode == 0, last_line(r.stdout + r.stderr))
 
-    # G-2 private copies of live databases.
     for d in prof.get("database", []):
         live = Path(expand(d["live"], ctx))
         copy_db(live, dbs[d["name"]])
@@ -320,7 +308,6 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
         rep.add("G-2", f"copied database {d['name']}", True,
                 f"{len(counts)} tables, {sum(counts.values())} rows")
 
-    # Setup hook: migrations, test identities. Its env lines feed later steps.
     if prof.get("setup"):
         r = subprocess.run(argv(prof["setup"], ctx), cwd=src, env=env, text=True,
                            capture_output=True, timeout=600)
@@ -333,10 +320,9 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
                        "" if r.returncode == 0 else last_line(r.stderr or r.stdout)):
             return
 
-    # G-2 services on loopback ports.
     for svc in prof.get("service", []):
         senv = {**env, **{k: expand(str(v), ctx) for k, v in svc.get("env", {}).items()}}
-        with open(scratch / f"{svc['name']}.log", "w") as log:  # the child keeps its own fd
+        with open(scratch / f"{svc['name']}.log", "w") as log:
             p = subprocess.Popen(argv(svc["cmd"], ctx), cwd=src / svc.get("cwd", "."), env=senv,
                                  stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         procs.append(p)
@@ -347,7 +333,6 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
             rep.add("G-2", f"service {svc['name']} log tail", False, tail)
             return
 
-    # Project checks against real dependencies.
     for chk in prof.get("check", []):
         if chk.get("tag") and chk["tag"] not in tags:
             continue
@@ -366,14 +351,12 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
             rep.add(chk.get("code", "CHK"), label, r.returncode == 0,
                     last_line(r.stdout) or last_line(r.stderr))
 
-    # G-5 real browser.
     if a.browser and prof.get("browser"):
         ok, detail, layout = browser(prof["browser"], ctx, env, scratch, a, prof, rep)
         rep.add("G-5", "browser desktop + mobile", ok, detail)
         for u in layout:
             rep.add(u["code"], u["name"], u["ok"], u["detail"])
 
-    # G-4 service logs.
     for svc in prof.get("service", []):
         text = (scratch / f"{svc['name']}.log").read_text(errors="replace")
         bad = [ln for ln in text.splitlines() if "Traceback" in ln]
