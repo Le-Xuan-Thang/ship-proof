@@ -99,7 +99,7 @@ def sha(repo: Path) -> str:
 BROKEN = re.compile(r"has no attribute '?test|Ran 0 tests|no tests ran|collected 0 items|"
                     r"ModuleNotFoundError|ImportError|SyntaxError|can't open file|"
                     r"No such file or directory|command not found|not found: |syntax error|"
-                    r"unexpected EOF|unterminated", re.I)
+                    r"unexpected EOF|unterminated|: not found$", re.I | re.M)
 
 
 def run_check(repo: Path, task: dict, full: bool = False) -> tuple[bool, str]:

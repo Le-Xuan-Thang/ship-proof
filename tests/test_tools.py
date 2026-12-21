@@ -109,7 +109,8 @@ class Slice(unittest.TestCase):
                  "echo \"ModuleNotFoundError: No module named 'app'\"; exit 1",
                  "echo \"python3: can't open file x.py: [Errno 2] No such file\"; exit 2",
                  "echo 'unterminated; exit 1",
-                 "nosuchcommand-xyz"]
+                 "nosuchcommand-xyz",
+                 "echo 'sh: 1: nosuchcommand-xyz: not found'; exit 127"]
         for cmd in fakes:
             plan = PLAN.replace('done_when = "test -f flag1"', f"done_when = {json.dumps(cmd)}")
             self.assertNotEqual(plan, PLAN)
