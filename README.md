@@ -32,9 +32,40 @@ your dependencies; the bugs live in what you don't. Moving testing earlier
 ship-proof turns "please test against the real thing first" from a request you
 have to remember into a step the agent cannot skip.
 
+## The loop
+
+```mermaid
+flowchart LR
+    F["frame<br/><i>goal, run existing tests</i>"] --> S["slice<br/><i>tasks with checks</i>"]
+    S --> R["red<br/><i>check fails</i>"] --> B["build"] --> G["green<br/><i>computed</i>"] --> K["gate<br/><i>seconds</i>"] --> C["commit"]
+    C -- next task --> R
+    C --> V["verify-staging<br/><i>real deps</i>"] --> D["deploy<br/><i>smoke, rollback</i>"] --> M["scorecard<br/><i>numbers, flags</i>"] --> E["evolve<br/><i>flags → checks</i>"]
+    V -- FAIL --> R
+    E -. "rules, checks" .-> S
+    H(["human"]) -. "goal, hard calls, final gate" .-> F
+```
+
+Every arrow is a script with an exit code, so the agent can run the whole loop
+by itself and stop only for decisions that are genuinely the human's.
+Architecture in C4 (context, containers, components, a session sequence):
+[docs/architecture.md](docs/architecture.md).
+
+## Skills
+
+| Skill | What it does | Script |
+|---|---|---|
+| [`ship-loop`](skills/ship-loop/SKILL.md) | Runs the whole loop above; decides when to ask the human | — |
+| [`engineering-rules`](skills/engineering-rules/SKILL.md) | 18 rules (evidence, comments, commits, asking), each tied to a check | — |
+| [`slice`](skills/slice/SKILL.md) | Breaks work into tasks whose completion is **computed** from a command, with red-before-green proof | `tasks.py` |
+| [`gate`](skills/gate/SKILL.md) | Local gate in seconds: unit suites, noise comments, commit size, secrets. Replaces slow CI loops | `gate.py` |
+| [`verify-staging`](skills/verify-staging/SKILL.md) | Runs the exact commit against live-data copies, real upstreams and real Chrome | `verify_staging.py` |
+| [`scorecard`](skills/scorecard/SKILL.md) | Measures each session from its traces, keeps the trend, turns flags into new checks | `scorecard.py` |
+| [`decision-log`](skills/decision-log/SKILL.md) | Append-only decision trail; audit fails on edited history or evidence that does not resolve | `decisions.py` |
+| deploy-service | Backup, deploy, smoke-test what the CDN serves, roll back by itself | planned |
+
 ## What you get
 
-### `verify-staging`, available now
+### `verify-staging` in detail
 
 One command runs the commit that would ship, end to end, without touching production:
 
@@ -66,14 +97,9 @@ Sample report:
 
 Deploys only a SHA that has a PASS staging report from the last 24 h. It backs up
 the databases (with an integrity check), installs, restarts in order, runs smoke
-checks against the public endpoints, and **rolls back by itself** (code, and data
-if the schema moved) when a smoke check fails. See [docs/acceptance.md](docs/acceptance.md).
-
-### `decision-log`, planned
-
-An append-only record of what was decided, why, and the evidence, checked against
-the session transcript at the end of a run. A second model reviews it for claims
-without proof.
+checks against the public endpoints (including byte-comparing CDN-served assets with
+the installed files: a CDN can serve last release's stylesheet for hours), and
+**rolls back by itself** (code, and data if the schema moved) when a smoke check fails. See [docs/acceptance.md](docs/acceptance.md).
 
 ## Quick start
 
@@ -158,7 +184,7 @@ and leak a secret on purpose):
 | G-8 | Malformed profiles are refused, including keys TOML silently moved into a table |
 
 ```bash
-python3 tests/test_verify_staging.py      # standard library only
+python3 tests/test_verify_staging.py && python3 tests/test_tools.py   # standard library only
 ```
 
 ## Principles
@@ -188,10 +214,10 @@ python3 tests/test_verify_staging.py      # standard library only
 
 ```
 .claude-plugin/          plugin + marketplace manifests
-skills/verify-staging/   SKILL.md (agent instructions) + scripts/
-docs/                    acceptance criteria, profile reference
+skills/<name>/           SKILL.md (agent instructions) + scripts/
+docs/                    architecture (C4), acceptance criteria, profile reference
 examples/                annotated staging.toml
-tests/                   end-to-end tests of the runner
+tests/                   end-to-end tests of every script against throwaway repos
 ```
 
 ## License
