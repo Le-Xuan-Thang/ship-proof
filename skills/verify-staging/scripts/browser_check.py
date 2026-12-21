@@ -3,14 +3,29 @@
 Config comes from $SHIP_PROOF_BROWSER (JSON: base, pages, optional cookie
 {"name": ..., "env": VAR}); the cookie value is read from that env var so it
 never appears in argv. Prints one JSON line: {"ok": bool, "detail": str}.
-Fails on: non-200 status, console errors, uncaught exceptions, horizontal
-overflow on mobile.
+Fails on: non-200 status, console errors, uncaught exceptions.
+Also measures layout rules U-1..U-5 (layout_rules.js) on every page and
+viewport; optional "layout" settings: primary (CSS selector of primary
+buttons), max_primary, title_max (fraction of the phone screen), min_tap (px),
+controls (selector of tappable controls).
+Prints one JSON line: {"ok", "detail", "layout": [{"code", "ok", "detail"}]}.
 """
 import json
 import os
 import sys
 
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
+
+RULES = (Path(__file__).with_name("layout_rules.js")).read_text()
+LAYOUT = {"primary": "button.primary, .btn.primary, [data-primary]", "max_primary": 2,
+          "title_max": 1 / 3, "min_tap": 40,
+          "controls": "button, select, input:not([type=checkbox]):not([type=radio])"
+                      ":not([type=hidden]), [role=button], nav a"}
+NAMES = {"U-1": "page fits the window", "U-2": "nothing clipped on desktop",
+         "U-3": "content first on a phone", "U-4": "few primary buttons per screen",
+         "U-5": "tap targets big enough on a phone"}
 
 VIEWPORTS = {
     "desktop": {"viewport": {"width": 1280, "height": 800}},
@@ -23,7 +38,8 @@ def main() -> None:
     shots = sys.argv[1]
     cfg = json.loads(os.environ["SHIP_PROOF_BROWSER"])
     base, pages, cookie = cfg["base"].rstrip("/"), cfg["pages"], cfg.get("cookie")
-    problems = []
+    lay = {**LAYOUT, **cfg.get("layout", {})}
+    problems, found = [], {code: [] for code in NAMES}
     with sync_playwright() as p:
         b = p.chromium.launch(channel="chrome")
         for label, opts in VIEWPORTS.items():
@@ -39,16 +55,22 @@ def main() -> None:
                 r = pg.goto(base + path)
                 if not r or r.status != 200:
                     problems.append(f"{label} {path} status={r.status if r else None}")
-                if label == "mobile" and pg.evaluate(
-                        "document.documentElement.scrollWidth > innerWidth"):
-                    problems.append(f"mobile {path} overflows horizontally")
+                for f in pg.evaluate(RULES, {
+                        "mobile": label == "mobile", "primary": lay["primary"],
+                        "maxPrimary": lay["max_primary"], "titleMax": lay["title_max"],
+                        "minTap": lay["min_tap"], "controls": lay["controls"]}):
+                    found[f["code"]].append(f"{label} {path}: {f['problem']}")
                 name = path.strip("/").replace("/", "_").replace("?", "_") or "home"
                 pg.screenshot(path=f"{shots}/{label}-{name}.png", full_page=label == "desktop")
             problems += [f"{label} js error: {e[:120]}" for e in errs]
             ctx.close()
         b.close()
+    layout = [{"code": code, "name": NAMES[code], "ok": not hits,
+               "detail": "; ".join(hits[:6]) + (f" (+{len(hits) - 6} more)" if len(hits) > 6 else "")}
+              for code, hits in found.items()]
     print(json.dumps({"ok": not problems,
-                      "detail": "; ".join(problems) or f"{len(pages)} pages x {len(VIEWPORTS)} viewports"}))
+                      "detail": "; ".join(problems) or f"{len(pages)} pages x {len(VIEWPORTS)} viewports",
+                      "layout": layout}))
 
 
 if __name__ == "__main__":

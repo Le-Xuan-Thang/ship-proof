@@ -59,7 +59,8 @@ KEYS = {
     "database": {"name", "live"},
     "service": {"name", "cmd", "cwd", "port", "health", "env", "start_timeout"},
     "check": {"name", "code", "cmd", "tag", "timeout"},
-    "browser": {"base", "pages", "cookie"},
+    "browser": {"base", "pages", "cookie", "layout"},
+    "browser.layout": {"primary", "max_primary", "title_max", "min_tap", "controls"},
 }
 
 
@@ -69,6 +70,7 @@ def load_profile(path: Path) -> dict:
     # Unknown keys are errors, not ignored: in TOML a top-level key written after
     # a [[table]] header silently joins that table.
     sections = {"": [prof], "browser": [prof.get("browser", {})],
+                "browser.layout": [prof.get("browser", {}).get("layout", {})],
                 **{k: prof.get(k, []) for k in ("database", "service", "check")}}
     for section, items in sections.items():
         for item in items:
@@ -366,8 +368,10 @@ def run(a, prof: dict, repo: Path, sha: str, scratch: Path, procs: list, rep: Re
 
     # G-5 real browser.
     if a.browser and prof.get("browser"):
-        rep.add("G-5", "browser desktop + mobile", *browser(prof["browser"], ctx, env, scratch, a,
-                                                             prof, rep))
+        ok, detail, layout = browser(prof["browser"], ctx, env, scratch, a, prof, rep)
+        rep.add("G-5", "browser desktop + mobile", ok, detail)
+        for u in layout:
+            rep.add(u["code"], u["name"], u["ok"], u["detail"])
 
     # G-4 service logs.
     for svc in prof.get("service", []):
@@ -380,7 +384,7 @@ def browser(cfg: dict, ctx: dict, env: dict, scratch: Path, a, prof: dict, rep: 
     shots = scratch / "shots"
     shots.mkdir()
     spec = {"base": expand(cfg["base"], ctx), "pages": cfg.get("pages", ["/"]),
-            "cookie": cfg.get("cookie")}
+            "cookie": cfg.get("cookie"), "layout": cfg.get("layout", {})}
     benv = {**env, "SHIP_PROOF_BROWSER": json.dumps(spec)}
     r = subprocess.run(["uv", "run", "-q", "--with", "playwright", "python", "-I",
                         str(HERE.parent / "browser_check.py"), str(shots)],
@@ -395,7 +399,7 @@ def browser(cfg: dict, ctx: dict, env: dict, scratch: Path, a, prof: dict, rep: 
     keep.mkdir(parents=True, exist_ok=True)
     for f in shots.glob("*.png"):
         shutil.copy2(f, keep / f.name)
-    return bool(res.get("ok")), f"{res.get('detail', '')} (shots: {keep})"
+    return bool(res.get("ok")), f"{res.get('detail', '')} (shots: {keep})", res.get("layout", [])
 
 
 def write_report(runs: Path, name: str, sha: str, dirty: bool, started, a, rep: Report) -> None:
