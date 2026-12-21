@@ -1,0 +1,14 @@
+{
+  "name": "ship-proof",
+  "description": "Evidence-before-deploy skills for coding agents",
+  "owner": {
+    "name": "ship-proof contributors"
+  },
+  "plugins": [
+    {
+      "name": "ship-proof",
+      "source": "./",
+      "description": "Evidence before deploy: verify the exact commit against real data and real dependencies."
+    }
+  ]
+}

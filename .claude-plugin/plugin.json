@@ -1,0 +1,16 @@
+{
+  "name": "ship-proof",
+  "description": "Evidence before deploy: skills that make a coding agent prove a change works against real data and real dependencies before it ships.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "staging",
+    "deploy",
+    "verification",
+    "shift-left"
+  ],
+  "author": {
+    "name": "ship-proof contributors"
+  }
+}
