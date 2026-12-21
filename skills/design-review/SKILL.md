@@ -30,7 +30,7 @@ write down why not.
 ## 1. Measure (automatic, blocks staging)
 
 `verify-staging --browser` runs `layout_rules.js` on every page, desktop
-1280x800 and phone 390x844, and reports one row per rule:
+1280x800 and phone 390x844, and reports one row per rule (U-6 also clicks and presses keys):
 
 | Code | Rule | Default |
 |---|---|---|
@@ -39,6 +39,7 @@ write down why not.
 | U-3 | Content first on a phone: the page title starts in the top third of the screen | `title_max = 0.333` |
 | U-4 | Few primary buttons per screen: the reader is never asked to choose between many | `max_primary = 2` |
 | U-5 | Tap targets on a phone are at least fingertip size | `min_tap = 40` px |
+| U-6 | Menus and popovers (`<details data-overlay>`) close on Escape and on an outside click; Escape returns focus to the trigger | `overlays` selector |
 
 Tune per project in the profile, never by deleting the rule:
 

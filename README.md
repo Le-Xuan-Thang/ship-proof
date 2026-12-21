@@ -59,7 +59,7 @@ Architecture in C4 (context, containers, components, a session sequence):
 | [`slice`](skills/slice/SKILL.md) | Breaks work into tasks whose completion is **computed** from a command, with red-before-green proof | `tasks.py` |
 | [`gate`](skills/gate/SKILL.md) | Local gate in seconds: unit suites, noise comments, commit size, secrets. Replaces slow CI loops | `gate.py` |
 | [`verify-staging`](skills/verify-staging/SKILL.md) | Runs the exact commit against live-data copies, real upstreams and real Chrome | `verify_staging.py` |
-| [`design-review`](skills/design-review/SKILL.md) | Critiques every changed screen (space, placement, reference, AI slop) and measures layout rules U-1..U-5 in Chrome | `layout_rules.js` |
+| [`design-review`](skills/design-review/SKILL.md) | Critiques every changed screen (space, placement, reference, AI slop) and measures layout rules U-1..U-6 in Chrome | `layout_rules.js` |
 | [`scorecard`](skills/scorecard/SKILL.md) | Measures each session from its traces, keeps the trend, turns flags into new checks | `scorecard.py` |
 | [`decision-log`](skills/decision-log/SKILL.md) | Append-only decision trail; audit fails on edited history or evidence that does not resolve | `decisions.py` |
 | deploy-service | Backup, deploy, smoke-test what the CDN serves, roll back by itself | planned |

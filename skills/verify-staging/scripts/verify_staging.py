@@ -60,7 +60,7 @@ KEYS = {
     "service": {"name", "cmd", "cwd", "port", "health", "env", "start_timeout"},
     "check": {"name", "code", "cmd", "tag", "timeout"},
     "browser": {"base", "pages", "cookie", "layout"},
-    "browser.layout": {"primary", "max_primary", "title_max", "min_tap", "controls"},
+    "browser.layout": {"primary", "max_primary", "title_max", "min_tap", "controls", "overlays"},
 }
 
 

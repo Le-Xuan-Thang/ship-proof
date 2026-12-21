@@ -19,6 +19,11 @@ GOOD = """<!doctype html><html><head><meta name="viewport" content="width=device
 <style>body{margin:0;font:16px sans-serif} main{padding:16px;max-width:900px}
 button{height:44px} table{width:100%}</style></head><body><main>
 <h1>Keys</h1><button class="primary">New key</button>
+<details data-overlay><summary>Account</summary><div>Sign out</div></details>
+<script>
+document.addEventListener("keydown", e => { if (e.key === "Escape") for (const d of document.querySelectorAll("details[open]")) { d.open = false; d.querySelector("summary").focus(); } });
+document.addEventListener("click", e => { for (const d of document.querySelectorAll("details[open]")) if (!d.contains(e.target)) d.open = false; });
+</script>
 <div style="overflow-x:auto"><table><tr><td>a</td><td>b</td></tr></table></div>
 </main></body></html>"""
 
@@ -27,6 +32,7 @@ BAD = """<!doctype html><html><head><meta name="viewport" content="width=device-
 .tiny{height:20px;font-size:11px} .wide{width:2400px}
 .over{display:none} @media (min-width:800px){.over{display:block;width:1500px}}</style></head><body>
 <header>logo, switcher, twelve icons</header>
+<details data-overlay><summary>Account</summary><div>Sign out</div></details>
 <main><h1>Logs</h1>
 <button class="primary">One</button><button class="primary">Two</button>
 <button class="primary">Three</button><button class="tiny">x</button>
@@ -71,15 +77,16 @@ class Layout(unittest.TestCase):
     def test_good_page_passes_every_rule(self):
         res = self.run_check("good")
         self.assertTrue(res["ok"], res)
-        self.assertEqual({u["code"] for u in res["layout"]}, {"U-1", "U-2", "U-3", "U-4", "U-5"})
+        self.assertEqual({u["code"] for u in res["layout"]}, {"U-1", "U-2", "U-3", "U-4", "U-5", "U-6"})
         self.assertTrue(all(u["ok"] for u in res["layout"]), res["layout"])
 
     def test_bad_page_fails_each_rule_with_a_reason(self):
         res = self.run_check("bad")
         failed = {u["code"]: u["detail"] for u in res["layout"] if not u["ok"]}
-        self.assertEqual(set(failed), {"U-1", "U-2", "U-3", "U-4", "U-5"}, res["layout"])
+        self.assertEqual(set(failed), {"U-1", "U-2", "U-3", "U-4", "U-5", "U-6"}, res["layout"])
         self.assertIn("/bad.html", failed["U-2"])
         self.assertIn("3 primary", failed["U-4"])
+        self.assertIn("Escape", failed["U-6"])
 
 
 if __name__ == "__main__":

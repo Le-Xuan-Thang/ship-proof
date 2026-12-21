@@ -25,6 +25,7 @@ rows carry the same code, so each claim can be traced to its evidence.
 | U-3 | On a phone the page title starts in the top third of the screen. | report row |
 | U-4 | At most `max_primary` primary buttons in the first screen. | report row |
 | U-5 | On a phone every control is at least `min_tap` px tall. | report row |
+| U-6 | Every overlay matching `overlays` opens, closes on Escape (focus back on its trigger) and closes on an outside click. | report row |
 
 ## deploy-service (planned)
 

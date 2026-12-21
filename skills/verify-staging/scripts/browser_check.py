@@ -7,7 +7,8 @@ Fails on: non-200 status, console errors, uncaught exceptions.
 Also measures layout rules U-1..U-5 (layout_rules.js) on every page and
 viewport; optional "layout" settings: primary (CSS selector of primary
 buttons), max_primary, title_max (fraction of the phone screen), min_tap (px),
-controls (selector of tappable controls).
+controls (selector of tappable controls), overlays (selector of <details>
+popovers and menus that must close on Escape and on an outside click, U-6).
 Prints one JSON line: {"ok", "detail", "layout": [{"code", "ok", "detail"}]}.
 """
 import json
@@ -22,10 +23,49 @@ RULES = (Path(__file__).with_name("layout_rules.js")).read_text()
 LAYOUT = {"primary": "button.primary, .btn.primary, [data-primary]", "max_primary": 2,
           "title_max": 1 / 3, "min_tap": 40,
           "controls": "button, select, input:not([type=checkbox]):not([type=radio])"
-                      ":not([type=hidden]), [role=button], nav a"}
+                      ":not([type=hidden]), [role=button], nav a",
+          "overlays": "details[data-overlay]"}
 NAMES = {"U-1": "page fits the window", "U-2": "nothing clipped on desktop",
          "U-3": "content first on a phone", "U-4": "few primary buttons per screen",
-         "U-5": "tap targets big enough on a phone"}
+         "U-5": "tap targets big enough on a phone",
+         "U-6": "menus and popovers close on Escape and outside click"}
+
+
+def overlay_problems(pg, selector: str) -> list[str]:
+    """Open each overlay, press Escape, reopen, click outside: it must close both
+    times and Escape must give focus back to its trigger (APG menu button)."""
+    out = []
+    items = pg.locator(selector)
+    for i in range(items.count()):
+        d = items.nth(i)
+        trigger = d.locator("summary").first
+        if not trigger.is_visible():
+            continue
+        name = (trigger.inner_text() or "").strip().replace("\n", " ")[:24]
+        is_open = lambda: d.evaluate("e => e.open")
+        trigger.click()
+        if not is_open():
+            out.append(f'"{name}" does not open')
+            continue
+        pg.keyboard.press("Escape")
+        if is_open():
+            out.append(f'"{name}" stays open after Escape')
+            d.evaluate("e => { e.open = false; }")
+        elif not trigger.evaluate("e => document.activeElement === e"):
+            out.append(f'"{name}" does not return focus to its trigger after Escape')
+        trigger.click()
+        spot = pg.evaluate("""(d) => {
+            const box = d.getBoundingClientRect();
+            const h = [...document.querySelectorAll('h1, main p, main')].find(
+                (e) => !d.contains(e) && !e.contains(d) && e.getBoundingClientRect().height > 0);
+            const r = h ? h.getBoundingClientRect() : {left: innerWidth - 4, top: innerHeight - 4, width: 2, height: 2};
+            return {x: r.left + Math.min(4, r.width / 2), y: r.top + Math.min(4, r.height / 2)};
+        }""", d.element_handle())
+        pg.mouse.click(spot["x"], spot["y"])
+        if is_open():
+            out.append(f'"{name}" stays open after an outside click')
+            d.evaluate("e => { e.open = false; }")
+    return out
 
 VIEWPORTS = {
     "desktop": {"viewport": {"width": 1280, "height": 800}},
@@ -60,6 +100,7 @@ def main() -> None:
                         "maxPrimary": lay["max_primary"], "titleMax": lay["title_max"],
                         "minTap": lay["min_tap"], "controls": lay["controls"]}):
                     found[f["code"]].append(f"{label} {path}: {f['problem']}")
+                found["U-6"] += [f"{label} {path}: {p}" for p in overlay_problems(pg, lay["overlays"])]
                 name = path.strip("/").replace("/", "_").replace("?", "_") or "home"
                 pg.screenshot(path=f"{shots}/{label}-{name}.png", full_page=label == "desktop")
             problems += [f"{label} js error: {e[:120]}" for e in errs]
