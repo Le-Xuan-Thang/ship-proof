@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 *.db
 *.db-*
-.ship-proof/runs/shots/
+.ship-proof/
