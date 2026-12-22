@@ -71,6 +71,25 @@ def python_comments(repo: Path, commit: str, path: str) -> dict[int, str] | None
         return None
 
 
+STRING = r'"(?:\\.|[^"\\])*"'
+QUOTED = r"'(?:\\.|[^'\\\n])*'"
+RUST_CHAR = r"'(?:\\.[^'\n]*|[^'\\\n])'"
+BLOCK = r"(?P<block>/\*.*?(?:\*/|\Z))"
+
+
+def block_comment_lines(src: str, ext: str) -> set[int]:
+    """Lines of a file that lie in a /* */ comment, strings and // lines left out."""
+    skip = [STRING, RUST_CHAR if ext == ".rs" else QUOTED]
+    if ext not in (".css", ".scss"):
+        skip.append(r"//[^\n]*")
+    lines: set[int] = set()
+    for m in re.finditer("|".join([BLOCK, *skip]), src, re.S):
+        if m["block"]:
+            first = src.count("\n", 0, m.start()) + 1
+            lines.update(range(first, first + m["block"].count("\n") + 1))
+    return lines
+
+
 RESTATE = re.compile(
     r"^(import|imports|define|defines|create|creates|initiali[sz]e|init|set|sets|get|gets|"
     r"return|returns|call|calls|loop|iterate|increment|decrement|add|adds|update|updates|"
@@ -206,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
                 problems.append(f"K-1 unit failed: {cmd} ({tail[0] if tail else ''})")
 
     py: dict[tuple[str, str], dict[int, str] | None] = {}
+    blocks: dict[tuple[str, str], set[int]] = {}
     for commit, path, line, lineno in added_lines(repo, base, skip):
         if SECRET.search(line):
             counts["secrets"] += 1
@@ -226,6 +246,12 @@ def main(argv: list[str] | None = None) -> int:
             text = found.get(lineno)
         else:
             m = pattern.match(line)
+            if m and line.lstrip().startswith("*"):
+                if (commit, path) not in blocks:
+                    blocks[commit, path] = block_comment_lines(
+                        git(repo, "show", f"{commit}:{path}"), Path(path).suffix.lower())
+                if lineno not in blocks[commit, path]:
+                    m = None
             text = m.group("text") if m else None
         if text is None:
             counts["code_lines"] += 1

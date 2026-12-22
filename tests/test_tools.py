@@ -174,6 +174,21 @@ class Gate(unittest.TestCase):
         for text in ("the upstream needs this", "trailing note", "header"):
             self.assertIn(text, out)
 
+    def test_a_leading_star_is_a_comment_only_inside_a_block(self):
+        self.branch()
+        self.r.commit("feat: stars", {
+            "a.rs": ("impl<'a> Deck<'a> {\n    fn clear(&mut self) {\n        *self = Self::default();\n"
+                     "        let glob = \"src/*\";\n        *self.count += 1;\n    }\n}\n"),
+            "a.c": "void f(int *p) {\n    *p = 1;\n}\n",
+            "a.css": "* { box-sizing: border-box; }\n*::before { margin: 0; }\n",
+            "b.js": "/**\n * A block that must be flagged.\n */\nconst pattern = 'src/*';\n",
+        })
+        code, out = self.run_gate()
+        flagged = [x for x in out.splitlines() if x.startswith("K-2")]
+        self.assertEqual(code, 1, out)
+        self.assertTrue(flagged and all("b.js" in x for x in flagged), out)
+        self.assertTrue(any("A block that must be flagged" in x for x in flagged), out)
+
     def test_noise_comments(self):
         self.r.commit("profile", {".ship-proof/staging.toml": 'name = "x"\n[gate]\ncomments = "why"\n'})
         self.branch()
