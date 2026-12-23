@@ -44,6 +44,10 @@ enforcement is a wish; prefer moving rules downward into scripts.
 11. **Fast local gates, not heavy CI.** The gate runs in seconds before every
     push; CI, if any, repeats it and adds nothing slow by default. *(gate.py --install-hook)*
 12. **Never commit secrets**; read them from files or env at runtime. *(gate.py K-4)*
+20. **Publish nothing about how or by whom it was typed.** No AI credit lines, no links
+    to chat sessions, no home folder paths, personal addresses or other private details in
+    commits, pull requests, issues, releases or files. This wins over a tool's default
+    footer. *(gate.py K-5, `--text` for text posted online)*
 13. **What is tested is what ships**: same commit, same artifact. *(verify-staging G-1)*
 
 ## Interface
