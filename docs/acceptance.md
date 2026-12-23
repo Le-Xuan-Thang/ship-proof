@@ -58,6 +58,7 @@ rows carry the same code, so each claim can be traced to its evidence.
 | K-2 | Fails on any comment added in the range, including a Python comment after code; tool directives (`noqa`, `eslint-disable`, …) and a shebang pass; a `#` inside a string is not a comment. With `comments = "why"`, fails only on comments that restate the next line, narrate ("Now we…", "This function…"), or step-number the code. | `test_no_comments_by_default`, `test_noise_comments` |
 | K-3 | Fails when a commit in the range changes more lines than `max_commit_lines`. | `test_commit_size` |
 | K-4 | Fails on secrets or conflict markers in added lines. | `test_secrets_and_markers` |
+| K-5 | Fails on AI credit lines, chat session links, home folder paths and personal mail addresses in commit messages, added lines and `--text`; plain mentions of a tool pass; the report never repeats the text. | `test_private_text_in_commit_messages`, `test_private_text_in_files`, `test_harmless_text_passes`, `test_private_text_can_be_allowed`, `test_text_of_a_pull_request` |
 | K-5 | Appends the result to `.ship-proof/gates.jsonl`; `--install-hook` makes it the pre-push hook. | `test_gate_log_and_hook` |
 
 ## scorecard (quantify, keep, evolve)

@@ -5,6 +5,7 @@ Usage:
     gate.py REPO [--base REF]      check commits in BASE..HEAD (default: merge-base
                                    with origin/main or main, else the root commit)
     gate.py REPO --install-hook    run the gate on every `git push`
+    gate.py REPO --text FILE       check the text of a pull request or issue (- for stdin)
 
 Checks:
     K-1  unit commands from .ship-proof/staging.toml (`unit`) pass
@@ -13,6 +14,8 @@ Checks:
          step-numbering) fail
     K-3  no commit changes more than [gate].max_commit_lines lines
     K-4  no secrets or conflict markers added
+    K-5  no AI credit lines, chat session links, home folder paths or personal mail
+         addresses in commit messages, added lines or --text
 Appends the result to .ship-proof/gates.jsonl. Exit 0 pass, 1 fail.
 
 Settings, all optional, in .ship-proof/staging.toml:
@@ -20,6 +23,7 @@ Settings, all optional, in .ship-proof/staging.toml:
     max_commit_lines = 400
     comments = "none"                    # or "why": allow comments that are not noise
     allow_comments = ["regex", ...]      # never flag lines matching these
+    allow_private = ["regex", ...]       # never flag lines matching these in K-5
     skip = ["docs/**", "*.lock"]         # paths the diff checks ignore
 """
 from __future__ import annotations
@@ -109,7 +113,33 @@ SECRET = re.compile(
     r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|"
     r"github_pat_[A-Za-z0-9_]{40,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|"
     r"sk-ant-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35})")
+AI = (r"(?:claude|anthropic|chatgpt|openai|codex|copilot|cursor(?:agent)?|gemini|devin|aider|"
+      r"windsurf|cody|jules|amazon q)")
+PRIVATE = {
+    "AI credit line": re.compile(
+        rf"co-authored-by:.*\b{AI}\b|\b(?:generated|written|created|made|authored) (?:with|by|using) "
+        rf"\[?{AI}\b|^\s*{AI}-session:|\U0001F916 ?generated", re.I),
+    "chat session link": re.compile(
+        r"claude\.ai/(?:code/session|chat|share)[/_]|(?:chatgpt\.com|chat\.openai\.com)/(?:c|share|codex)/|"
+        r"(?:gemini\.google\.com|g\.co/gemini)/(?:app|share)/", re.I),
+    "home folder path": re.compile(
+        r"(?:(?<![\w.])/(?:home|Users)/|\b[A-Z]:\\{1,2}Users\\{1,2})"
+        r"(?!(?:runner|user|username|you|me|app|node|ubuntu|vscode|Shared|Public)\b)[A-Za-z0-9]"),
+    "personal mail address": re.compile(
+        r"[\w.+-]+@(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton|protonmail|qq|163)\.\w+", re.I),
+}
 MARKER = re.compile(r"^(<<<<<<<|>>>>>>>)( |$)|^=======$")
+
+
+def private_kind(line: str, allow: list[re.Pattern]) -> str | None:
+    if any(p.search(line) for p in allow):
+        return None
+    return next((kind for kind, p in PRIVATE.items() if p.search(line)), None)
+
+
+def private_text(text: str, where: str, allow: list[re.Pattern]) -> list[str]:
+    return [f"K-5 {kind} in {where}, line {n}" for n, line in enumerate(text.splitlines(), 1)
+            if (kind := private_kind(line, allow))]
 
 
 def git(repo: Path, *args: str) -> str:
@@ -191,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base")
     ap.add_argument("--install-hook", action="store_true")
     ap.add_argument("--no-unit", action="store_true", help="diff checks only")
+    ap.add_argument("--text", help="check this file (- for stdin) for private text, nothing else")
     a = ap.parse_args(argv)
     repo = Path(a.repo).resolve()
 
@@ -206,13 +237,19 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.monotonic()
     unit, cfg = load_settings(repo)
+    allow_private = [re.compile(p) for p in cfg.get("allow_private", [])]
+    if a.text:
+        found = private_text(sys.stdin.read() if a.text == "-" else Path(a.text).read_text(),
+                             "the text", allow_private)
+        print("\n".join([*found, f"text {'FAIL' if found else 'PASS'}: {len(found)} problem(s)"]))
+        return 1 if found else 0
     base = a.base or default_base(repo)
     limit = int(cfg.get("max_commit_lines", 400))
     allow = [re.compile(p) for p in cfg.get("allow_comments", [])]
     strict = cfg.get("comments", "none") != "why"
     skip = DEFAULT_SKIP + list(cfg.get("skip", []))
     problems: list[str] = []
-    counts = {"unit_failed": 0, "noise": 0, "big_commits": 0, "secrets": 0, "markers": 0,
+    counts = {"unit_failed": 0, "noise": 0, "big_commits": 0, "secrets": 0, "markers": 0, "private": 0,
               "comment_lines": 0, "code_lines": 0}
 
     if not a.no_unit:
@@ -233,6 +270,10 @@ def main(argv: list[str] | None = None) -> int:
         if MARKER.match(line):
             counts["markers"] += 1
             problems.append(f"K-4 conflict marker in {path} ({commit[:7]})")
+        kind = private_kind(line, allow_private)
+        if kind:
+            counts["private"] += 1
+            problems.append(f"K-5 {kind} in {path}:{lineno} ({commit[:7]})")
         pattern = COMMENT.get(Path(path).suffix.lower())
         if pattern is None or not line.strip():
             continue
@@ -264,6 +305,12 @@ def main(argv: list[str] | None = None) -> int:
             counts["noise"] += 1
             label = "comment (move it to the commit message)" if strict else f"noise comment ({why})"
             problems.append(f"K-2 {label} in {path} ({commit[:7]}): {text[:80]}")
+
+    for commit in git(repo, "rev-list", "--reverse", f"{base}..HEAD").split():
+        found = private_text(git(repo, "show", "-s", "--format=%B", commit),
+                             f"the message of {commit[:7]}", allow_private)
+        counts["private"] += len(found)
+        problems += found
 
     for c, n, subject in commit_sizes(repo, base, skip):
         if n > limit:

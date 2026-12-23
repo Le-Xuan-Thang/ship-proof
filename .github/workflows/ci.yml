@@ -27,3 +27,9 @@ jobs:
       - name: gate
         if: github.event_name == 'pull_request'
         run: python skills/gate/scripts/gate.py . --base "origin/${{ github.base_ref }}" --no-unit
+      - name: pull request text
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n%s\n' "$TITLE" "$BODY" | python skills/gate/scripts/gate.py . --text -
