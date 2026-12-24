@@ -1,6 +1,7 @@
 # go-fire: design
 
-Status: **proposal**. No code exists yet. The guarantees are listed as `F-*` in
+Status: **approved, being built**. `fire.py check` and `fire.py tier` exist; the rest
+follows the build order below. The guarantees are listed as `F-*` in
 [acceptance.md](acceptance.md); this page explains them.
 
 go-fire is the loop around `ship-loop`. ship-loop starts from a goal somebody
@@ -133,6 +134,13 @@ it, never lower it.
 | medium | everything not matched elsewhere, and every new feature | admin |
 | low | every file matches the project's low list, not a feature, at most 150 changed lines without tests | may merge itself once enabled |
 
+The lists are read from the base branch, so a branch cannot change its own. `fire.py
+tier` also treats git attributes and test settings as locked, and a symlink, a
+submodule or a dependency file as high. A binary file is at least medium.
+
+Adding a case to an existing test file counts as editing it. An item that hopes for
+the low tier puts its tests in a new file.
+
 An automatic merge needs all of these for the **same head SHA**: tier low,
 `auto_merge = "low"`, judge says `merge`, at least one CI check exists and all
 are green, the branch contains the current default branch, no open review thread,
@@ -175,8 +183,11 @@ max_hours = 4
 
 [tiers]
 high = ["core/storage.py", "**/migrations/**"]
-low = ["docs/**", "ui/**"]
+low = ["docs/**", "ui/**", "tests/**"]
 ```
+
+In a pattern, `*` and `?` stay inside one folder and `**` crosses folders. The limits
+have a ceiling: 10 open issues, 10 rounds, 5 fixes, 24 hours.
 
 `max_hours` is the limit for one item. Reaching it sends the item to the admin.
 
@@ -191,7 +202,7 @@ Python like the other scripts.
 | `fire.py status REPO` | slots, states and the next allowed step |
 | `fire.py reject REPO TITLE REASON` | record a rejected candidate |
 | `fire.py freeze REPO ISSUE` | store and digest the criteria |
-| `fire.py tier REPO --base REF` | compute the tier, naming the file that decided |
+| `fire.py tier REPO --base REF` | compute the tier, naming the file that decided; `--at-least medium` for a new feature |
 | `fire.py verdict REPO PR FILE` | validate and record the judge's answer for a SHA |
 | `fire.py merge REPO PR` | list every merge gate; merge only with `--yes` |
 
@@ -212,6 +223,9 @@ search query.
   the plan allows it.
 - `verify-staging --browser` measures web pages. A desktop or mobile project
   needs its own interface checks in `[[check]]`.
+- A test written inside a source file (Rust `#[cfg(test)]`, doctests) looks like
+  code to `fire.py tier`. Put such files in `tiers.high`, or keep them out of
+  `tiers.low`.
 - The judge can share blind spots with the builder. Rerunning the proof and the
   drill reduce that; they do not remove it.
 

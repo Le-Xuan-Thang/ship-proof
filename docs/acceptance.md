@@ -76,9 +76,10 @@ rows carry the same code, so each claim can be traced to its evidence.
 | L-1 | `add` appends one TSV row (time, phase, decision, why, evidence, result); cells are single-line and spreadsheet-safe. | `test_add_sanitizes` |
 | L-2 | `audit` fails if a committed row was edited or removed (append-only), or if evidence does not resolve (unknown commit, missing path). | `test_audit_append_only`, `test_audit_evidence` |
 
-## go-fire (planned)
+## go-fire (being built)
 
-Design: [go-fire.md](go-fire.md).
+Design: [go-fire.md](go-fire.md). F-1 and F-7 are proved by `tests/test_fire.py`; the
+others are planned.
 
 | Code | Guarantee |
 |---|---|
