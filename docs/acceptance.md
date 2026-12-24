@@ -75,3 +75,20 @@ rows carry the same code, so each claim can be traced to its evidence.
 |---|---|---|
 | L-1 | `add` appends one TSV row (time, phase, decision, why, evidence, result); cells are single-line and spreadsheet-safe. | `test_add_sanitizes` |
 | L-2 | `audit` fails if a committed row was edited or removed (append-only), or if evidence does not resolve (unknown commit, missing path). | `test_audit_append_only`, `test_audit_evidence` |
+
+## go-fire (planned)
+
+Design: [go-fire.md](go-fire.md).
+
+| Code | Guarantee |
+|---|---|
+| F-1 | A malformed `fire.toml` (unknown key, missing purpose, bad limit) is refused. `auto_merge` is `"off"` unless the file says otherwise. |
+| F-2 | At most `max_open` issues are in a `fire:` state, those waiting for the admin included; at most one is in `fire:build`. |
+| F-3 | An open `fire:stop` issue, `max_rounds` empty rounds, `max_fixes` or `max_hours` stops the loop or hands the item to the admin. |
+| F-4 | A rejected candidate is recorded with its reason and is refused later unless new evidence is given. |
+| F-5 | Criteria are frozen before the first code commit; any later change to them or to the files that implement them is detected. |
+| F-6 | A verdict is valid only for the exact head SHA, with a result and evidence for every gate; a new push voids it. |
+| F-7 | The tier is computed from the diff. An unmatched path is medium, editing or deleting an existing test is locked, and no label can lower a tier. |
+| F-8 | `merge` acts only if every merge gate passes for the judged SHA; no CI, a pending check or an unreadable answer from GitHub counts as a failure. |
+| F-9 | After a merge the default branch is checked; if it is red, a revert pull request is opened and the loop stops. |
+| F-10 | The judge refuses every pull request in the drill, and `auto_merge` cannot be proposed before the shadow period is complete. |
