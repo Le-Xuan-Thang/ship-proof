@@ -185,7 +185,7 @@ and leak a secret on purpose):
 | G-8 | Malformed profiles are refused, including keys TOML silently moved into a table |
 
 ```bash
-python3 tests/test_verify_staging.py && python3 tests/test_tools.py   # standard library only
+python3 tests/test_verify_staging.py && python3 tests/test_tools.py && python3 tests/test_fire.py   # standard library only
 ```
 
 ## Principles
