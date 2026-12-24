@@ -193,7 +193,7 @@ def added_lines(repo: Path, base: str, skip: list[str]):
 
 def commit_sizes(repo: Path, base: str, skip: list[str]) -> list[tuple[str, int, str]]:
     out = []
-    for c in git(repo, "rev-list", "--reverse", f"{base}..HEAD").split():
+    for c in git(repo, "rev-list", "--reverse", "--no-merges", f"{base}..HEAD").split():
         stat = git(repo, "show", "--format=%s", "--numstat", c).splitlines()
         subject, n = stat[0] if stat else "", 0
         for ln in stat[1:]:

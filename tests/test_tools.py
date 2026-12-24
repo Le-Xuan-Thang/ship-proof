@@ -150,6 +150,20 @@ class Gate(unittest.TestCase):
         self.r.git("checkout", "-q", "-b", "work")
         self.base = self.r.git("rev-parse", "HEAD").strip()
 
+    def test_a_merge_does_not_count_the_lines_of_its_commits_again(self):
+        self.r.git("switch", "-qc", "work")
+        for n in range(3):
+            self.r.commit(f"part {n}", {f"part{n}.txt": "line\n" * 200})
+        self.r.git("switch", "-q", "main")
+        base = self.r.commit("main moved", {"other": "x\n"})
+        self.r.git("merge", "-q", "--no-ff", "-m", "Merge work", "work")
+        rc, out = quiet(gate.main, [str(self.r.path), "--base", base, "--no-unit"])
+        self.assertEqual(rc, 0, out)
+        self.r.commit("large", {"large.txt": "line\n" * 500})
+        rc, out = quiet(gate.main, [str(self.r.path), "--base", base, "--no-unit"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(out.count("K-3"), 1, out)
+
     def test_clean_change_passes(self):
         self.branch()
         self.r.commit("feat: add", {"app.py": "#!/usr/bin/env python3\nx = 1\n"
