@@ -3,6 +3,19 @@
 
 Usage:
     fire.py check REPO        validate .ship-proof/fire.toml, list what the project lacks
+    fire.py tier REPO --base REF [--head REF] [--at-least TIER]
+                              the risk tier of the commits in BASE..HEAD, from their diff
+
+Tiers, highest first; the highest one found in any file decides:
+
+    locked   CI, git attributes, .ship-proof/ other than new records, agent instructions,
+             go-fire itself, test settings, an existing test edited or deleted
+    high     tiers.high, dependencies, symlinks and submodules
+    medium   everything not matched elsewhere, more than 150 changed lines, binary files
+    low      every file matches tiers.low
+
+The tier lists are read from BASE, so a branch cannot change its own. --at-least raises
+the answer (medium for a new feature) and never lowers it.
 
 Configuration (.ship-proof/fire.toml), everything but purpose optional:
 
@@ -28,23 +41,53 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
 CONFIG = ".ship-proof/fire.toml"
 LIMITS = {"max_open": (3, 1, 10), "max_rounds": (3, 1, 10), "max_fixes": (2, 0, 5), "max_hours": (4, 0.1, 24)}
 KEYS = {"purpose", "auto_merge", "tiers", *LIMITS}
 
 TEST_PATH = re.compile(
-    r"(^|/)(tests?|__tests__|specs?|e2e)/|(^|/)(test_[^/]*|conftest)\.py$|[._-](test|spec)s?\.[a-z0-9]+$")
+    r"(^|/)(tests?|__tests__|e2e)/|^spec/|(^|/)(test_[^/]*|conftest)\.py$|[._-](test|spec)s?\.[a-z0-9]+$")
+TIERS = ("low", "medium", "high", "locked")
+MAX_LOW_LINES = 150
+SP = ".ship-proof/"
+LOCKED = {
+    "CI": re.compile(r"\.github/.*|(.*/)?(\.gitlab-ci\.ya?ml|\.circleci/.*|\.travis\.yml|jenkinsfile|"
+                     r"azure-pipelines\.ya?ml|\.pre-commit-config\.yaml|\.husky/.*)"),
+    "git settings": re.compile(r"(.*/)?\.git(attributes|modules)"),
+    "agent instructions": re.compile(
+        r"(.*/)?((agents|claude|gemini)(\.[^/]*)?\.md|skill\.md|\.cursorrules|\.windsurfrules|\.mcp\.json|"
+        r"\.(claude|claude-plugin|agents|codex|cursor|gemini)/.*)"),
+    "go-fire itself": re.compile(r"(.*/)?go-fire/.*"),
+    "test settings": re.compile(r"(.*/)?(conftest\.py|pytest\.ini|tox\.ini|(jest|vitest|playwright)\.config\.[^/]*)"),
+}
+DEPENDENCY = re.compile(
+    r"(.*/)?((requirements|constraints)[^/]*\.(txt|in)|pyproject\.toml|setup\.(py|cfg)|pipfile|[^/]*\.lock|"
+    r"environment\.ya?ml|package(-lock)?\.json|npm-shrinkwrap\.json|pnpm-[^/]*\.yaml|\.npmrc|\.yarnrc[^/]*|bun\.lockb|"
+    r"cargo\.toml|go\.(mod|sum|work)|gemfile|[^/]*\.gemspec|composer\.json|pom\.xml|[^/]*\.gradle(\.kts)?|"
+    r"[^/]*\.(cs|fs|vb)proj|packages\.config|dockerfile[^/]*)")
+NEW_RECORD = re.compile(r"(runs|scorecards|fire)/.+")
+GROWING_RECORD = re.compile(r"(gates|tasks-log)\.jsonl|(metrics|decisions|rejected)\.tsv")
+REWRITTEN_RECORD = re.compile(r"tasks\.toml|design/.+\.md")
 
 
 class FireError(ValueError):
     pass
 
 
+class Change(NamedTuple):
+    path: str
+    status: str
+    mode: str
+    added: int | None
+    deleted: int | None
+
+
 def git(repo: Path, *args: str) -> str:
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
     if r.returncode != 0:
-        raise FireError(f"git {args[0]}: {r.stderr.decode(errors='replace').strip()}")
+        raise FireError(f"git {args[0]} {args[-1]}: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout.decode(errors="surrogateescape")
 
 
@@ -163,12 +206,99 @@ def cmd_check(repo: Path) -> int:
     return 0
 
 
+def changes(repo: Path, base: str, head: str) -> list[Change]:
+    diff = ["diff", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none"]
+    raw = git(repo, *diff, "--raw", base, head, "--").split("\0")[:-1]
+    counts = {}
+    for row in git(repo, *diff, "--numstat", base, head, "--").split("\0")[:-1]:
+        added, deleted, path = row.split("\t", 2)
+        counts[path] = (None, None) if added == "-" else (int(added), int(deleted))
+    out = []
+    for meta, path in zip(raw[::2], raw[1::2], strict=True):
+        _, mode, _, _, status = meta.split()
+        out.append(Change(path, status[0], mode, *counts.get(path, (None, None))))
+    return out
+
+
+def is_record(c: Change) -> bool:
+    if not c.path.startswith(SP) or c.status not in "AM" or c.mode != "100644":
+        return False
+    name = c.path[len(SP):]
+    return bool((c.status == "A" and NEW_RECORD.fullmatch(name))
+                or (c.deleted == 0 and GROWING_RECORD.fullmatch(name))
+                or REWRITTEN_RECORD.fullmatch(name))
+
+
+def file_tier(c: Change, tiers: dict) -> tuple[str, str]:
+    path = c.path.casefold()
+    if path.startswith(SP):
+        return "locked", "ship-proof settings or an existing record"
+    for what, pattern in LOCKED.items():
+        if pattern.fullmatch(path):
+            return "locked", what
+    if TEST_PATH.search(path) and c.status != "A":
+        return "locked", f"existing test {'deleted' if c.status == 'D' else 'edited'}"
+    if c.mode in ("120000", "160000"):
+        return "high", "symlink or submodule"
+    if DEPENDENCY.fullmatch(path):
+        return "high", "dependency"
+    for p in tiers["high"]:
+        if glob_regex(p, ignore_case=True).fullmatch(c.path):
+            return "high", f"tiers.high {p}"
+    if c.added is None:
+        return "medium", "binary, cannot be read as lines"
+    for p in tiers["low"]:
+        if glob_regex(p).fullmatch(c.path):
+            return "low", f"tiers.low {p}"
+    return "medium", "not in tiers.high or tiers.low"
+
+
+def shown(path: str) -> str:
+    return path if path.isprintable() else ascii(path)
+
+
+def tier(repo: Path, base: str, head: str = "HEAD", at_least: str = "low") -> tuple[str, list[tuple[str, str, str]]]:
+    """The tier of BASE..HEAD and every (tier, subject, reason) behind it, highest first."""
+    base, head = (git(repo, "rev-parse", "--verify", "--end-of-options", f"{r}^{{commit}}").strip()
+                  for r in (base, head))
+    cfg = parse_config(git(repo, "show", f"{base}:{CONFIG}"), f"{CONFIG} at {base[:7]}")
+    found = changes(repo, git(repo, "merge-base", base, head).strip(), head)
+    if not found:
+        raise FireError(f"no change between {base[:7]} and {head[:7]}")
+    counted = [c for c in found if not is_record(c)]
+    reasons = [(t, shown(c.path), why) for c in counted for t, why in [file_tier(c, cfg["tiers"])]]
+    lines = sum((c.added or 0) + (c.deleted or 0) for c in counted if not TEST_PATH.search(c.path.casefold()))
+    if lines > MAX_LOW_LINES:
+        reasons.append(("medium", f"{lines} changed lines", f"more than {MAX_LOW_LINES} without tests"))
+    if at_least != "low":
+        reasons.append((at_least, "--at-least", "asked by the caller"))
+    if not reasons:
+        reasons.append(("low", "records only", "nothing else changed"))
+    reasons.sort(key=lambda r: -TIERS.index(r[0]))
+    return reasons[0][0], reasons
+
+
+def cmd_tier(repo: Path, base: str, head: str, at_least: str) -> int:
+    answer, reasons = tier(repo, base, head, at_least)
+    print(f"tier {answer} for {git(repo, 'rev-parse', '--short', head).strip()}: {reasons[0][1]} ({reasons[0][2]})")
+    for t, subject, why in reasons:
+        print(f"  {t:<7} {subject}  ({why})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check").add_argument("repo")
+    p = sub.add_parser("tier")
+    p.add_argument("repo")
+    p.add_argument("--base", required=True)
+    p.add_argument("--head", default="HEAD")
+    p.add_argument("--at-least", choices=TIERS, default="low")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "tier":
+            return cmd_tier(Path(a.repo).resolve(), a.base, a.head, a.at_least)
         return cmd_check(Path(a.repo).resolve())
     except FireError as e:
         print(f"refused: {e}")
